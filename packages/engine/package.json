@@ -1,0 +1,20 @@
+{
+  "name": "@vbm/engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Moteur de simulation de VolleyBall-Manager : TypeScript pur, déterministe, sans dépendance à l'interface.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

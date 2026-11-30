@@ -1,0 +1,21 @@
+node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+
+# Builds et caches
+dist/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+# Environnement
+.env
+.env*.local
+
+# Divers
+.DS_Store
+*.log
