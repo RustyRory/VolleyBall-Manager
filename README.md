@@ -100,6 +100,10 @@ et la simulation reprend à l'identique.
 Le moteur est consommé en sources TypeScript par l'application (`transpilePackages` dans
 `apps/web/next.config.ts`), sans étape de build séparée.
 
+## Déploiement
+
+L'appli est déployée sur un VPS via Docker et Caddy (HTTPS automatique), à chaque CI verte sur `main`. Mise en place pas à pas : [docs/deploiement.md](docs/deploiement.md).
+
 ## Feuille de route
 
 | Phase | Contenu                       |

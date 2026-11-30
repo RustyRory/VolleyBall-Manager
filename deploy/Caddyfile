@@ -1,0 +1,14 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Certificat HTTPS obtenu et renouvelé automatiquement (Let's Encrypt).
+{$VBM_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}
+
+# Pour servir aussi qw-app derrière ce Caddy, ajoute un bloc du type :
+# qw.mondomaine.duckdns.org {
+# 	reverse_proxy host.docker.internal:PORT_DE_QW_APP
+# }
