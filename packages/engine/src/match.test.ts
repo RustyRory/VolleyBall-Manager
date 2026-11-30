@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { makeTeams } from './fixtures';
+import { MatchRuleError } from './lineup';
+import { callTimeout, createMatch, makeSubstitution, playPoint, simulateMatch } from './match';
+import type { MatchState } from './match';
+import { FIVB_RULES, MALE_PROFILE } from './profiles';
+import { isSetOver } from './rules';
+import { playerStats } from './stats';
+import type { MatchEvent } from './types';
+
+const [home, away] = makeTeams(7);
+const setup = (seed: number) => ({ home, away, profile: MALE_PROFILE, seed });
+
+describe('déterminisme', () => {
+  it('rejoue le même match avec la même graine', () => {
+    expect(simulateMatch(setup(42))).toEqual(simulateMatch(setup(42)));
+  });
+
+  it('produit un autre match avec une autre graine', () => {
+    expect(simulateMatch(setup(1)).events).not.toEqual(simulateMatch(setup(2)).events);
+  });
+
+  it('reprend un match sauvegardé à mi-parcours à l’identique', () => {
+    const reference = simulateMatch(setup(9));
+    const state = createMatch(setup(9));
+    for (let i = 0; i < 80; i++) playPoint(state);
+    const restored = JSON.parse(JSON.stringify(state)) as MatchState;
+    while (!restored.winner) playPoint(restored);
+    expect(restored.events).toEqual(reference.events);
+  });
+});
+
+describe('déroulé d’un match', () => {
+  const results = Array.from({ length: 40 }, (_, i) => simulateMatch(setup(100 + i)));
+
+  it('se termine à trois sets gagnants avec des scores de set réglementaires', () => {
+    for (const r of results) {
+      expect(Math.max(r.sets.home, r.sets.away)).toBe(3);
+      expect(r.setScores.length).toBe(r.sets.home + r.sets.away);
+      r.setScores.forEach((s, i) => {
+        expect(isSetOver(s.home, s.away, i + 1, FIVB_RULES)).toBe(true);
+        // Le set s'arrête dès qu'il est gagné : au point précédent, il ne l'était pas.
+        const winnerHome = s.home > s.away;
+        const before = winnerHome ? [s.home - 1, s.away] : [s.home, s.away - 1];
+        expect(isSetOver(before[0] as number, before[1] as number, i + 1, FIVB_RULES)).toBe(false);
+      });
+    }
+    expect(results.some((r) => r.setScores.length === 5)).toBe(true);
+  });
+
+  it('fait tourner l’équipe qui reprend le service : six serveurs différents dans l’ordre', () => {
+    const events = results[0]?.events ?? [];
+    const serves = events.filter(
+      (e): e is Extract<MatchEvent, { type: 'serve' }> => e.type === 'serve' && e.set === 1,
+    );
+    const homeServers = serves.filter((s) => s.team === 'home').map((s) => s.player);
+    const order = homeServers.filter((id, i) => id !== homeServers[i - 1]);
+    expect(new Set(order.slice(0, 6)).size).toBe(Math.min(6, order.length));
+  });
+
+  it('le libéro ne sert pas, n’attaque pas et ne contre pas', () => {
+    const liberos = [home.tactic.libero, away.tactic.libero];
+    for (const r of results) {
+      for (const e of r.events) {
+        if (e.type === 'serve' || e.type === 'attack') expect(liberos).not.toContain(e.player);
+        if (e.type === 'block') for (const id of e.players) expect(liberos).not.toContain(id);
+      }
+    }
+  });
+
+  it('les statistiques retrouvent les points marqués sur action', () => {
+    for (const r of results.slice(0, 10)) {
+      const stats = playerStats(r.events);
+      const scored = Object.values(stats).reduce((n, s) => n + s.kills + s.aces, 0);
+      const stuffs = r.events.filter((e) => e.type === 'block' && e.outcome === 'stuff').length;
+      const errors = r.events.filter(
+        (e) =>
+          (e.type === 'serve' || e.type === 'attack' || e.type === 'set') && e.outcome === 'error',
+      ).length;
+      const points = r.events.filter((e) => e.type === 'point').length;
+      expect(scored + stuffs + errors).toBe(points);
+    }
+  });
+});
+
+describe('décisions de l’entraîneur', () => {
+  it('limite les temps morts à deux par set', () => {
+    const state = createMatch(setup(3));
+    callTimeout(state, 'home');
+    callTimeout(state, 'home');
+    expect(() => callTimeout(state, 'home')).toThrow(MatchRuleError);
+    expect(() => callTimeout(state, 'away')).not.toThrow();
+  });
+
+  it('remet les compteurs à zéro au set suivant', () => {
+    const state = createMatch(setup(3));
+    callTimeout(state, 'home');
+    callTimeout(state, 'home');
+    while (state.set === 1) playPoint(state);
+    expect(() => callTimeout(state, 'home')).not.toThrow();
+  });
+
+  it('fait jouer le remplaçant après un remplacement', () => {
+    const state = createMatch(setup(5));
+    const out = home.tactic.startingSix[3];
+    const sub = home.players.find((p) => p.role === 'opposite' && p.id !== out)?.id as string;
+    makeSubstitution(state, 'home', out, sub);
+    const start = state.events.length;
+    while (state.set === 1) playPoint(state);
+    const after = state.events.slice(start);
+    const actors = after.flatMap((e) => ('player' in e ? [e.player] : []));
+    expect(actors).toContain(sub);
+    expect(actors).not.toContain(out);
+  });
+
+  it('refuse de jouer après la fin du match', () => {
+    const state = createMatch(setup(8));
+    while (!state.winner) playPoint(state);
+    expect(() => playPoint(state)).toThrow(MatchRuleError);
+  });
+});

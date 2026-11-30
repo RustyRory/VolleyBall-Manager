@@ -1,6 +1,6 @@
 {
   "name": "@vbm/engine",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Moteur de simulation de VolleyBall-Manager : TypeScript pur, déterministe, sans dépendance à l'interface.",
   "type": "module",

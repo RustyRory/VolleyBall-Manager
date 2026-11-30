@@ -4,8 +4,8 @@ Jeu original de management de volley-ball en salle, au ton de simulation sérieu
 Le joueur dirige un club sur plusieurs saisons : effectif, système de jeu, préparation des matchs,
 puis simulation point par point avec des décisions en direct.
 
-Le projet en est à la **phase 0 (fondations)** : la structure du dépôt et l'outillage sont en place,
-le moteur de match arrive en phase 1.
+Le projet en est à la **phase 1 (moteur de match)** : le moteur simule un match complet point par point,
+sans interface pour l'instant. La vue 2D arrive en phase 2.
 
 ## Prérequis
 
@@ -65,6 +65,37 @@ Paquets prévus par le document de cadrage, à créer quand ils deviendront util
   du paquet n'inclut pas les types du navigateur, et ESLint bloque ces imports).
 - **Portable** : le même code tournera dans un Web Worker pour le solo et sur le serveur pour les
   ligues entre amis.
+
+### Utiliser le moteur
+
+```ts
+import { MALE_PROFILE, createRng, generateTeam, simulateMatch, playerStats } from '@vbm/engine';
+
+const rng = createRng(2027);
+const home = generateTeam(rng, { id: 'nantes', name: 'Nantes', gender: 'male', level: 12 });
+const away = generateTeam(rng, { id: 'tours', name: 'Tours', gender: 'male', level: 12 });
+
+const match = simulateMatch({ home, away, profile: MALE_PROFILE, seed: 42 });
+match.setScores; // [{ home: 25, away: 22 }, ...]
+playerStats(match.events); // points, aces, kills, réceptions... par joueur
+```
+
+Pour un match joué en direct, `createMatch` puis `playPoint` point par point, avec `callTimeout` et
+`makeSubstitution` entre deux points. L'état (`MatchState`) est un objet JSON simple : il se sauvegarde
+et la simulation reprend à l'identique.
+
+| Fichier        | Rôle                                                                        |
+| -------------- | --------------------------------------------------------------------------- |
+| `types.ts`     | Attributs, joueurs, tactique, règles, profils de jeu, journal d'événements  |
+| `profiles.ts`  | Profils masculin et féminin, règles FIVB                                    |
+| `rules.ts`     | Fin de set et de match, tie-break, points au classement                     |
+| `lineup.ts`    | Rotation, libéro, passeur selon le système, remplacements                   |
+| `skills.ts`    | Attributs effectifs (état, hors poste), notes par action, note globale      |
+| `rally.ts`     | Résolution d'un échange : service, réception, passe, attaque, bloc, défense |
+| `match.ts`     | Déroulé du match, side-out, sets, temps morts                               |
+| `stats.ts`     | Statistiques par joueur et indicateurs globaux                              |
+| `generate.ts`  | Joueurs et équipes fictifs à graine                                         |
+| `calibrate.ts` | Simulation de séries de matchs pour le calibrage                            |
 
 Le moteur est consommé en sources TypeScript par l'application (`transpilePackages` dans
 `apps/web/next.config.ts`), sans étape de build séparée.
