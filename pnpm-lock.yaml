@@ -41,6 +41,9 @@ importers:
       '@vbm/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@vbm/game':
+        specifier: workspace:*
+        version: link:../../packages/game
       '@vbm/match-view':
         specifier: workspace:*
         version: link:../../packages/match-view
@@ -77,6 +80,19 @@ importers:
         version: 5.1.2(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
 
   packages/engine:
+    devDependencies:
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
+
+  packages/game:
+    dependencies:
+      '@vbm/engine':
+        specifier: workspace:*
+        version: link:../engine
     devDependencies:
       typescript:
         specifier: ~6.0.3
