@@ -132,6 +132,20 @@ contre, défense) en trajectoires de balle et en déplacements de joueurs, sans 
 | `timeline.ts` | Chronologie d'un échange et échantillonnage à l'instant t (testé)         |
 | `pixi.ts`     | Rendu PixiJS (`@vbm/match-view/pixi`), seul fichier lié au navigateur     |
 
+## Carrière (`/carriere`)
+
+Le mode principal du MVP. On crée un monde (fictif ou importé), on choisit son club à n'importe quel
+niveau, puis on enchaîne les journées : chaque match du club se joue en direct en 2D (à domicile ou à
+l'extérieur) ou se simule, le reste de la journée est simulé dans toute la France. En fin de saison,
+un bilan annonce la montée, le maintien ou la relégation, et la saison suivante commence.
+
+- La logique est dans `packages/game/src/career.ts` : un objet `Career` sérialisable (monde, saison,
+  club, palmarès). Le match en direct utilise les mêmes effectifs et la même graine que la simulation.
+- Les poules du club et celle du dessus sont jouées point par point, les autres en résultat rapide.
+- Sauvegarde automatique après chaque journée dans IndexedDB (`apps/web/src/lib/career/storage.ts`),
+  plusieurs carrières possibles. Une carrière pèse quelques Mo ; SQLite dans l'OPFS prendra le relais
+  derrière la même façade.
+
 ## Monde de jeu (`@vbm/game`)
 
 La page `/monde` génère toute la pyramide française et fait jouer des saisons : 10 niveaux, de la

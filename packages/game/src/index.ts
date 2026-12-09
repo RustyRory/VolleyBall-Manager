@@ -9,3 +9,4 @@ export * from './season';
 export * from './promotion';
 export * from './import';
 export { clubName, townName } from './names';
+export * from './career';

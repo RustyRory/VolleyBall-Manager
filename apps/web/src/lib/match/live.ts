@@ -11,11 +11,15 @@ import type { CourtSnapshot } from '@vbm/match-view';
  * L'équipe du joueur est toujours `home`, l'adversaire `away` est dirigé par une IA simple.
  */
 
+/** Côté du joueur par défaut (match amical). En carrière, il joue aussi à l'extérieur. */
 export const PLAYER_SIDE: TeamSide = 'home';
 export const AI_SIDE: TeamSide = 'away';
+const otherSide = (side: TeamSide): TeamSide => (side === 'home' ? 'away' : 'home');
 
 export interface LiveMatch {
   match: MatchState;
+  /** Équipe dirigée par le joueur ; l'autre est dirigée par l'IA. */
+  playerSide: TeamSide;
   /** Dernière décision refusée par le règlement, affichée à l'écran. */
   error: string | undefined;
   /**
@@ -32,8 +36,8 @@ export type LiveAction =
   | { type: 'substitution'; out: string; in: string }
   | { type: 'dismissError' };
 
-export function startLive(setup: MatchSetup): LiveMatch {
-  return { match: createMatch(setup), error: undefined, lastRally: undefined };
+export function startLive(setup: MatchSetup, playerSide: TeamSide = PLAYER_SIDE): LiveMatch {
+  return { match: createMatch(setup), playerSide, error: undefined, lastRally: undefined };
 }
 
 export function liveReducer(live: LiveMatch, action: LiveAction): LiveMatch {
@@ -46,28 +50,28 @@ export function liveReducer(live: LiveMatch, action: LiveAction): LiveMatch {
       case 'point': {
         const court = courtSnapshot(match);
         lastRally = { court, events: playPoint(match), before: live.match };
-        aiDecisions(match);
+        aiDecisions(match, otherSide(live.playerSide));
         break;
       }
       case 'finish':
         while (!match.winner) {
           playPoint(match);
-          aiDecisions(match);
+          aiDecisions(match, otherSide(live.playerSide));
         }
         lastRally = undefined;
         break;
       case 'timeout':
-        callTimeout(match, PLAYER_SIDE);
+        callTimeout(match, live.playerSide);
         break;
       case 'substitution':
-        makeSubstitution(match, PLAYER_SIDE, action.out, action.in);
+        makeSubstitution(match, live.playerSide, action.out, action.in);
         break;
     }
   } catch (error) {
     if (error instanceof MatchRuleError) return { ...live, error: error.message };
     throw error;
   }
-  return { match, error: undefined, lastRally };
+  return { ...live, match, error: undefined, lastRally };
 }
 
 /** Série de points consécutifs encaissés par une équipe dans le set en cours. */
@@ -88,13 +92,13 @@ export function pointsConcededInARow(match: MatchState, side: TeamSide): number 
  * IA de l'adversaire : un temps mort pour casser une série de 3 points encaissés,
  * ou à partir de 20 points quand elle est menée. Les remplacements viendront avec la tactique.
  */
-export function aiDecisions(match: MatchState): void {
+export function aiDecisions(match: MatchState, aiSide: TeamSide = AI_SIDE): void {
   if (match.winner) return;
-  const team = match.teams[AI_SIDE];
+  const team = match.teams[aiSide];
   if (team.timeoutsUsed >= match.rules.timeoutsPerSet) return;
-  const own = match.score[AI_SIDE];
-  const opponent = match.score[PLAYER_SIDE];
-  const run = pointsConcededInARow(match, AI_SIDE);
+  const own = match.score[aiSide];
+  const opponent = match.score[otherSide(aiSide)];
+  const run = pointsConcededInARow(match, aiSide);
   const lateAndBehind = Math.max(own, opponent) >= 20 && opponent - own >= 2 && run >= 2;
-  if (run >= 3 || lateAndBehind) callTimeout(match, AI_SIDE);
+  if (run >= 3 || lateAndBehind) callTimeout(match, aiSide);
 }
