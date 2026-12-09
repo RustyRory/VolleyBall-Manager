@@ -50,12 +50,12 @@ apps/
   web/            Application Next.js (App Router, TypeScript strict, Tailwind CSS)
 packages/
   engine/         Moteur de simulation : TypeScript pur, déterministe, sans interface
+  game/           Monde de jeu : pyramide française fictive, saisons, montées et relégations
   match-view/     Vue 2D du match : rejoue le journal d'événements du moteur avec PixiJS
 ```
 
 Paquets prévus par le document de cadrage, à créer quand ils deviendront utiles :
 
-- `packages/game` : saison, calendrier, IA des clubs, marché des transferts
 - `packages/db` : schéma Drizzle commun à SQLite (navigateur) et PostgreSQL (serveur)
 
 ## Principes du moteur (`@vbm/engine`)
@@ -131,6 +131,32 @@ contre, défense) en trajectoires de balle et en déplacements de joueurs, sans 
 | `snapshot.ts` | Qui est où avant le service (libéro compris), depuis l'état du moteur     |
 | `timeline.ts` | Chronologie d'un échange et échantillonnage à l'instant t (testé)         |
 | `pixi.ts`     | Rendu PixiJS (`@vbm/match-view/pixi`), seul fichier lié au navigateur     |
+
+## Monde de jeu (`@vbm/game`)
+
+La page `/monde` génère toute la pyramide française et fait jouer des saisons : 10 niveaux, de la
+Départementale 2 à la Pro A, pour les 101 départements, avec des clubs fictifs. L'Outre-mer a ses
+propres championnats, jusqu'à la Prénationale, sans accès au national.
+
+| Niveau               | Territoire                        | Format                                       |
+| -------------------- | --------------------------------- | -------------------------------------------- |
+| D2, D1               | Département                       | 1 poule de 10                                |
+| R2, R1, Prénationale | Région (13 en métropole, 5 DROM)  | 1 poule de 12                                |
+| Nationale 3          | 8 poules géographiques            | 12 par poule, 2 descentes (RPE FFVB)         |
+| Nationale 2          | 4 poules (2 poules de N3 chacune) | 12 par poule, 2 descentes                    |
+| Nationale Élite      | France                            | 14 (masculin, 3 descentes), 12 (féminin)     |
+| Pro B, Pro A         | France                            | 14 (Pro B féminine : 12, équivalent Élite A) |
+
+Environ 2 850 clubs par genre (un genre par carrière). Un club ne porte qu'une note de niveau : son
+effectif se génère à la demande depuis la graine (`clubTeam`). Les poules suivies de près sont jouées
+point par point par le moteur, les autres avec un résultat rapide calé sur la courbe du moteur
+(probabilité de gagner un set selon l'écart de niveau). Une saison complète (environ 27 000 matchs)
+se joue en 0,6 s, la génération du monde prend 0,35 s.
+
+En fin de saison, la pyramide est traitée du haut vers le bas : chaque poule renvoie ses derniers
+vers la poule inférieure de leur département, puis se complète avec les meilleurs des poules qui
+l'alimentent (les premiers, puis les deuxièmes...). Les poules gardent ainsi leur taille. Les formats
+sont regroupés dans `packages/game/src/pyramid.ts`.
 
 ## Feuille de route
 

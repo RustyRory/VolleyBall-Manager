@@ -24,9 +24,9 @@ export default tseslint.config(
     settings: { next: { rootDir: 'apps/web' } },
   },
 
-  // Le moteur reste pur : aucune dépendance à l'interface ni au navigateur.
+  // Le moteur et le monde de jeu restent purs : aucune dépendance à l'interface ni au navigateur.
   {
-    files: ['packages/engine/**/*.ts'],
+    files: ['packages/engine/**/*.ts', 'packages/game/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

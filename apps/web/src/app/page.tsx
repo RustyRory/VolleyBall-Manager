@@ -9,12 +9,20 @@ export default function HomePage() {
         Jeu de management de volley-ball en salle. Phase 2 : prototype web, un match amical jouable
         point par point.
       </p>
-      <Link
-        href="/match"
-        className="self-start rounded bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700"
-      >
-        Jouer un match amical
-      </Link>
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href="/match"
+          className="rounded bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700"
+        >
+          Jouer un match amical
+        </Link>
+        <Link
+          href="/monde"
+          className="rounded border border-zinc-300 px-4 py-2 font-medium dark:border-zinc-700"
+        >
+          Explorer les championnats
+        </Link>
+      </div>
       <p className="text-sm text-zinc-500">
         Moteur <code>@vbm/engine</code> v{ENGINE_VERSION}
       </p>
