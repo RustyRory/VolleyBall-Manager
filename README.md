@@ -4,8 +4,9 @@ Jeu original de management de volley-ball en salle, au ton de simulation sérieu
 Le joueur dirige un club sur plusieurs saisons : effectif, système de jeu, préparation des matchs,
 puis simulation point par point avec des décisions en direct.
 
-Le projet en est à la **phase 1 (moteur de match)** : le moteur simule un match complet point par point,
-sans interface pour l'instant. La vue 2D arrive en phase 2.
+Le projet en est au début de la **phase 2 (prototype web)** : la page `/match` joue un match amical
+entre deux clubs fictifs, point par point, avec commentaire texte, temps morts et remplacements.
+La vue 2D (PixiJS) viendra se brancher sur le même journal d'événements.
 
 ## Prérequis
 
@@ -99,6 +100,22 @@ et la simulation reprend à l'identique.
 
 Le moteur est consommé en sources TypeScript par l'application (`transpilePackages` dans
 `apps/web/next.config.ts`), sans étape de build séparée.
+
+## Prototype de match (`apps/web`)
+
+`pnpm dev` puis http://localhost:3000/match : choisir le championnat (masculin ou féminin), le niveau
+des deux équipes et une graine, puis jouer le match à la vitesse voulue ou point par point.
+
+| Fichier                                  | Rôle                                                       |
+| ---------------------------------------- | ---------------------------------------------------------- |
+| `src/lib/match/fixture.ts`               | Match amical entre deux clubs fictifs générés à graine     |
+| `src/lib/match/live.ts`                  | Réducteur pur du match en direct, IA de temps mort adverse |
+| `src/lib/match/commentary.ts`            | Commentaire texte tiré du journal d'événements du moteur   |
+| `src/components/match/MatchScreen.tsx`   | Réglages du match                                          |
+| `src/components/match/LiveMatchView.tsx` | Score, terrain, banc de touche, commentaire, statistiques  |
+
+L'équipe du joueur est toujours à domicile. Le match tourne sur le fil principal : un point coûte
+moins d'une milliseconde. Le Web Worker du cadrage servira à simuler une journée entière (phase 3).
 
 ## Feuille de route
 

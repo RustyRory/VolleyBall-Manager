@@ -9,7 +9,7 @@ export type { Rng } from './rng';
 export * from './types';
 export { FEMALE_PROFILE, FIVB_RULES, MALE_PROFILE } from './profiles';
 export { isMatchOver, isSetOver, isTieBreak, setTarget, standingPoints } from './rules';
-export { MatchRuleError, isFrontRow, rotate } from './lineup';
+export { MatchRuleError, isFrontRow, onCourt, rotate } from './lineup';
 export type { Slots, TeamState } from './lineup';
 export { overallRating } from './skills';
 export { callTimeout, createMatch, makeSubstitution, playPoint, simulateMatch } from './match';
