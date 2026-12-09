@@ -208,6 +208,10 @@ sont regroupés dans `packages/game/src/pyramid.ts`.
 Au lieu du monde fictif, on peut importer sa propre base de clubs en CSV (par exemple les vrais clubs
 de France, pour un usage personnel) : voir [docs/import-clubs.md](docs/import-clubs.md).
 
+## Déploiement
+
+L'appli tourne sur un VPS dans Docker, derrière nginx (HTTPS Let's Encrypt via certbot), et se redéploie à chaque CI verte sur `main`. Mise en place pas à pas : [docs/deploiement.md](docs/deploiement.md).
+
 ## Feuille de route
 
 | Phase | Contenu                       |

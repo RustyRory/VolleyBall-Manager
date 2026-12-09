@@ -1,0 +1,9 @@
+# Lancé sur le VPS depuis le dossier de déploiement (voir docs/deploiement.md).
+# Variables lues dans le fichier .env du même dossier (créé une fois à la main).
+services:
+  web:
+    image: ${VBM_IMAGE:-ghcr.io/rustyrory/volleyball-manager:latest}
+    restart: unless-stopped
+    # Écoute uniquement en local : nginx (sur l'hôte) expose l'appli en HTTPS.
+    ports:
+      - '127.0.0.1:${VBM_PORT:-3001}:3000'
