@@ -21,7 +21,7 @@ import {
   standings,
   upgradeCareer,
 } from '@vbm/game';
-import type { Career, LevelId, TrainingPlan, World } from '@vbm/game';
+import type { Career, LevelId, SeasonSummary, TrainingPlan, World } from '@vbm/game';
 import { LiveMatchView } from '@/components/match/LiveMatchView';
 import { WorldSetupForm } from '@/components/world/WorldSetupForm';
 import { SquadTable, TacticEditor, TrainingPanel, tacticError } from './TeamPanels';
@@ -192,6 +192,50 @@ export function CareerScreen() {
         setView({ kind: 'menu' });
       }}
     />
+  );
+}
+
+/** Bilan de l'été : retraites, jeunes du centre de formation, plus fortes évolutions. */
+function OffseasonReport({ summary }: { summary: SeasonSummary }) {
+  const { retired = [], arrivals = [], changes = [] } = summary;
+  if (!retired.length && !arrivals.length && !changes.length) return null;
+  const moves = [...changes]
+    .map((c) => ({ ...c, delta: c.after - c.before }))
+    .filter((c) => Math.abs(c.delta) >= 0.3)
+    .sort((a, b) => b.delta - a.delta);
+  const up = moves.filter((c) => c.delta > 0).slice(0, 3);
+  const down = moves
+    .filter((c) => c.delta < 0)
+    .slice(-3)
+    .reverse();
+  const list = (items: { name: string; age: number; detail: string }[]) =>
+    items.map((i) => `${i.name} (${i.age} ans${i.detail})`).join(', ');
+  return (
+    <ul className="flex flex-col gap-1 text-sm">
+      {retired.length > 0 && (
+        <li>
+          <strong>Retraites</strong> : {list(retired.map((r) => ({ ...r, detail: '' })))}.
+        </li>
+      )}
+      {arrivals.length > 0 && (
+        <li>
+          <strong>Centre de formation</strong> :{' '}
+          {list(arrivals.map((a) => ({ ...a, detail: `, note ${a.after.toFixed(1)}` })))}.
+        </li>
+      )}
+      {up.length > 0 && (
+        <li>
+          <strong>En progrès</strong> :{' '}
+          {list(up.map((c) => ({ ...c, detail: `, +${c.delta.toFixed(1)}` })))}.
+        </li>
+      )}
+      {down.length > 0 && (
+        <li>
+          <strong>En déclin</strong> :{' '}
+          {list(down.map((c) => ({ ...c, detail: `, ${c.delta.toFixed(1)}` })))}.
+        </li>
+      )}
+    </ul>
   );
 }
 
@@ -443,6 +487,7 @@ function Hub({
             {lastSummary.points} points, {lastSummary.won} victoires). Cette saison :{' '}
             {lastSummary.nextLeagueName}.
           </p>
+          <OffseasonReport summary={lastSummary} />
         </section>
       )}
 

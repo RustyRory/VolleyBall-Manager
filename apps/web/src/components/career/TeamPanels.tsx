@@ -59,6 +59,18 @@ function Gauge({ value, max, invert = false }: { value: number; max: number; inv
   );
 }
 
+/** Potentiel, et marge restante quand elle est nette. */
+function Potential({ player, role }: { player: Player; role: Role }) {
+  if (player.potential === undefined) return <>–</>;
+  const room = player.potential - overallRating(player, role);
+  return (
+    <>
+      {player.potential.toFixed(1)}
+      {room >= 0.5 && <span className="ml-1 text-xs text-emerald-600">+{room.toFixed(1)}</span>}
+    </>
+  );
+}
+
 export function SquadTable({ team }: { team: Team }) {
   const { startingSix, libero, roles = {} } = team.tactic;
   const lineup = new Set([...startingSix, ...(libero ? [libero] : [])]);
@@ -81,6 +93,10 @@ export function SquadTable({ team }: { team: Team }) {
             <th className="px-1 font-normal">Poste</th>
             <th className="px-1 font-normal" title="Note globale au poste">
               Note
+            </th>
+            <th className="px-1 font-normal">Âge</th>
+            <th className="px-1 font-normal" title="Note maximale que le joueur peut atteindre">
+              Potentiel
             </th>
             <th className="px-1 font-normal">Taille</th>
             <th className="px-1 font-normal">Forme</th>
@@ -109,6 +125,10 @@ export function SquadTable({ team }: { team: Team }) {
                   {ROLE_SHORT[role]}
                 </td>
                 <td className="px-1">{overallRating(p, role).toFixed(1)}</td>
+                <td className="px-1">{p.age ?? '–'}</td>
+                <td className="px-1">
+                  <Potential player={p} role={role} />
+                </td>
                 <td className="px-1">{p.attributes.height}</td>
                 <td className="px-1">
                   <Gauge value={c.form} max={20} />
