@@ -46,10 +46,10 @@ Points à vérifier :
 ## 2. Créer le domaine DuckDNS
 
 1. Sur <https://www.duckdns.org>, crée un sous-domaine, par exemple
-   `volley-rusty` → `volley-rusty.duckdns.org`.
+   `volley-rustyrory` → `volley-rustyrory.duckdns.org`.
 2. Dans **current ip**, mets l'IPv4 publique du VPS (`curl -4 ifconfig.me`
    sur le VPS) et clique sur **update ip**.
-3. Vérifie : `dig +short volley-rusty.duckdns.org` doit renvoyer l'IP du VPS.
+3. Vérifie : `dig +short volley-rustyrory.duckdns.org` doit renvoyer l'IP du VPS.
 
 L'IP d'un VPS OVH est fixe : pas besoin de script de mise à jour DuckDNS.
 
@@ -68,8 +68,8 @@ echo 'VBM_PORT=3001' | sudo -u deploy tee /opt/volleyball-manager/.env
 ## 4. Ajouter le vhost nginx et le certificat HTTPS
 
 Copie `deploy/nginx/volleyball-manager.conf` du dépôt dans
-`/etc/nginx/sites-available/volleyball-manager.conf`, remplace
-`volley-exemple.duckdns.org` par ton domaine, puis :
+`/etc/nginx/sites-available/volleyball-manager.conf` (le domaine
+`volley-rustyrory.duckdns.org` y est déjà), puis :
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/volleyball-manager.conf /etc/nginx/sites-enabled/
@@ -83,7 +83,7 @@ Ensuite le certificat (certbot modifie uniquement notre vhost) :
 
 ```bash
 sudo apt install certbot python3-certbot-nginx   # si pas déjà installé
-sudo certbot --nginx -d volley-rusty.duckdns.org
+sudo certbot --nginx -d volley-rustyrory.duckdns.org
 ```
 
 Le renouvellement est automatique (timer systemd `certbot.timer`).
@@ -140,7 +140,7 @@ télécharger l'image, puis il est déconnecté.
 
 Une fois la PR fusionnée : onglet **Actions** → workflow **Deploy** →
 **Run workflow** (branche `main`). Ensuite, chaque merge sur `main` dont la CI
-passe redéploie automatiquement. Ouvre `https://volley-rusty.duckdns.org`.
+passe redéploie automatiquement. Ouvre `https://volley-rustyrory.duckdns.org`.
 
 ## Exploitation
 
