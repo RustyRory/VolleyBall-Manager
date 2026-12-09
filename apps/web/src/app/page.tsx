@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ENGINE_VERSION } from '@vbm/engine';
+import { InstallButton } from '@/components/pwa/InstallButton';
 
 export default function HomePage() {
   return (
@@ -29,6 +30,7 @@ export default function HomePage() {
           Explorer les championnats
         </Link>
       </div>
+      <InstallButton />
       <p className="text-sm text-zinc-500">
         Moteur <code>@vbm/engine</code> v{ENGINE_VERSION}
       </p>

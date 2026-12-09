@@ -179,6 +179,22 @@ Chaque joueur du club a un âge et un potentiel (note maximale à son poste), ti
   dérive générique des autres clubs. Le bilan de fin de saison liste retraites, arrivées, progrès
   et déclins.
 
+## Jeu installable et hors ligne (PWA)
+
+Le jeu s'installe comme une application (bouton « Installer le jeu » sur l'accueil quand le
+navigateur le permet, « Sur l'écran d'accueil » sur iPhone) et fonctionne sans réseau.
+
+- Service worker [Serwist](https://serwist.pages.dev) en mode Turbopack : `src/app/sw.ts`, servi
+  par la route `src/app/serwist/[path]/route.ts` à l'adresse `/serwist/sw.js`, enregistré par
+  `SerwistProvider` dans le layout (désactivé en `pnpm dev`).
+- Précache au premier chargement : toutes les pages (statiques), les ressources du build, les
+  icônes. Une page inconnue hors ligne affiche `/~offline`.
+- Manifeste : `src/app/manifest.ts` ; icônes dans `public/icons/`.
+- Les sauvegardes sont déjà locales (IndexedDB) : une carrière se joue entièrement hors ligne.
+- Chaque build change la révision des pages précachées (`SOURCE_COMMIT` ou `GIT_COMMIT` si
+  présent, sinon un identifiant aléatoire) : un déploiement remplace l'ancienne version au
+  rechargement suivant.
+
 ## Monde de jeu (`@vbm/game`)
 
 La page `/monde` génère toute la pyramide française et fait jouer des saisons : 10 niveaux, de la

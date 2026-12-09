@@ -1,3 +1,4 @@
+import { withSerwist } from '@serwist/turbopack';
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
@@ -5,4 +6,5 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@vbm/engine', '@vbm/game', '@vbm/match-view'],
 };
 
-export default nextConfig;
+// Sert le service worker (PWA hors ligne) depuis la route /serwist/sw.js.
+export default withSerwist(nextConfig);
