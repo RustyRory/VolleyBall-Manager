@@ -158,6 +158,9 @@ vers la poule inférieure de leur département, puis se complète avec les meill
 l'alimentent (les premiers, puis les deuxièmes...). Les poules gardent ainsi leur taille. Les formats
 sont regroupés dans `packages/game/src/pyramid.ts`.
 
+Au lieu du monde fictif, on peut importer sa propre base de clubs en CSV (par exemple les vrais clubs
+de France, pour un usage personnel) : voir [docs/import-clubs.md](docs/import-clubs.md).
+
 ## Feuille de route
 
 | Phase | Contenu                       |
