@@ -1,5 +1,7 @@
 import { MatchRuleError, callTimeout, createMatch, makeSubstitution, playPoint } from '@vbm/engine';
-import type { MatchSetup, MatchState, TeamSide } from '@vbm/engine';
+import type { MatchEvent, MatchSetup, MatchState, TeamSide } from '@vbm/engine';
+import { courtSnapshot } from '@vbm/match-view';
+import type { CourtSnapshot } from '@vbm/match-view';
 
 /**
  * Match en direct côté interface : un réducteur pur autour du moteur.
@@ -16,6 +18,11 @@ export interface LiveMatch {
   match: MatchState;
   /** Dernière décision refusée par le règlement, affichée à l'écran. */
   error: string | undefined;
+  /**
+   * Dernier point joué, pour la vue 2D : qui était où au service, ce qui s'est passé, et l'état
+   * d'avant (affiché tant que l'animation n'a pas montré la fin de l'échange).
+   */
+  lastRally: { court: CourtSnapshot; events: MatchEvent[]; before: MatchState } | undefined;
 }
 
 export type LiveAction =
@@ -26,24 +33,28 @@ export type LiveAction =
   | { type: 'dismissError' };
 
 export function startLive(setup: MatchSetup): LiveMatch {
-  return { match: createMatch(setup), error: undefined };
+  return { match: createMatch(setup), error: undefined, lastRally: undefined };
 }
 
 export function liveReducer(live: LiveMatch, action: LiveAction): LiveMatch {
   if (action.type === 'dismissError') return { ...live, error: undefined };
   if (live.match.winner) return live;
   const match = structuredClone(live.match);
+  let lastRally = live.lastRally;
   try {
     switch (action.type) {
-      case 'point':
-        playPoint(match);
+      case 'point': {
+        const court = courtSnapshot(match);
+        lastRally = { court, events: playPoint(match), before: live.match };
         aiDecisions(match);
         break;
+      }
       case 'finish':
         while (!match.winner) {
           playPoint(match);
           aiDecisions(match);
         }
+        lastRally = undefined;
         break;
       case 'timeout':
         callTimeout(match, PLAYER_SIDE);
@@ -56,7 +67,7 @@ export function liveReducer(live: LiveMatch, action: LiveAction): LiveMatch {
     if (error instanceof MatchRuleError) return { ...live, error: error.message };
     throw error;
   }
-  return { match, error: undefined };
+  return { match, error: undefined, lastRally };
 }
 
 /** Série de points consécutifs encaissés par une équipe dans le set en cours. */

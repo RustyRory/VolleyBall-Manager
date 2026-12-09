@@ -1,35 +1,63 @@
 'use client';
 
 import { useEffect, useMemo, useReducer, useState } from 'react';
-import { onCourt, playerStats } from '@vbm/engine';
+import { playerStats } from '@vbm/engine';
+import { buildRallyTimeline, courtSnapshot, formation } from '@vbm/match-view';
 import type { MatchSetup, MatchState, Player, TeamSide } from '@vbm/engine';
 import { commentary, namesFor } from '@/lib/match/commentary';
 import type { CommentaryLine } from '@/lib/match/commentary';
 import { PLAYER_SIDE, liveReducer, startLive } from '@/lib/match/live';
 import type { LiveAction } from '@/lib/match/live';
-import { ROLE_LABEL, ROLE_SHORT } from './labels';
+import { CourtView2D } from './CourtView2D';
+import { ROLE_SHORT } from './labels';
 
+/** Multiplicateurs de la vitesse d'animation. */
 const SPEEDS = [
-  { label: 'Lent', ms: 1800 },
-  { label: 'Normal', ms: 900 },
-  { label: 'Rapide', ms: 300 },
+  { label: 'Lent', factor: 0.6 },
+  { label: 'Normal', factor: 1 },
+  { label: 'Rapide', factor: 2.5 },
 ] as const;
+
+/** Pause après la fin d'un échange, avant le service suivant (à vitesse normale). */
+const BETWEEN_RALLIES_MS = 900;
 
 export function LiveMatchView({ setup, onLeave }: { setup: MatchSetup; onLeave: () => void }) {
   const [live, dispatch] = useReducer(liveReducer, setup, startLive);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const { match } = live;
-  const over = match.winner !== undefined;
+  const factor = SPEEDS[speed]?.factor ?? 1;
+  const { lastRally } = live;
+  const timeline = useMemo(
+    () => (lastRally ? buildRallyTimeline(lastRally) : undefined),
+    [lastRally],
+  );
+
+  // Le score et le commentaire attendent la fin de l'animation pour ne pas gâcher l'échange.
+  const [revealed, setRevealed] = useState<typeof lastRally>(undefined);
+  useEffect(() => {
+    if (!lastRally || !timeline) return;
+    const timer = window.setTimeout(
+      () => setRevealed(lastRally),
+      timeline.ball.at(-1)!.start / factor + 400,
+    );
+    return () => window.clearTimeout(timer);
+  }, [lastRally, timeline, factor]);
+  const match = lastRally && revealed !== lastRally ? lastRally.before : live.match;
+  const over = live.match.winner !== undefined && match === live.match;
   const names = useMemo(() => namesFor(setup.home, setup.away), [setup]);
   const lines = useMemo(() => commentary(match.events, names), [match.events, names]);
-  const intervalMs = SPEEDS[speed]?.ms ?? 900;
+  const rest = useMemo(
+    () => (live.match.winner ? {} : formation(courtSnapshot(live.match))),
+    [live.match],
+  );
 
+  // Le point suivant part quand l'animation du précédent est finie.
   useEffect(() => {
-    if (!playing || over) return;
-    const timer = window.setInterval(() => dispatch({ type: 'point' }), intervalMs);
-    return () => window.clearInterval(timer);
-  }, [playing, over, intervalMs]);
+    if (!playing || live.match.winner) return;
+    const delay = ((timeline?.duration ?? 0) + BETWEEN_RALLIES_MS) / factor;
+    const timer = window.setTimeout(() => dispatch({ type: 'point' }), delay);
+    return () => window.clearTimeout(timer);
+  }, [playing, live.match.winner, timeline, factor]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -93,7 +121,13 @@ export function LiveMatchView({ setup, onLeave }: { setup: MatchSetup; onLeave: 
         </p>
       )}
 
-      <Court match={match} />
+      <CourtView2D
+        home={setup.home}
+        away={setup.away}
+        timeline={timeline}
+        speed={factor}
+        rest={rest}
+      />
 
       <div className="grid gap-6 md:grid-cols-2">
         <CoachPanel match={match} dispatch={dispatch} />
@@ -136,69 +170,6 @@ function Scoreboard({ match }: { match: MatchState }) {
       <p className="text-sm text-zinc-500">{match.winner ? 'Match terminé' : `Set ${match.set}`}</p>
       {row('home')}
       {row('away')}
-    </section>
-  );
-}
-
-/** Terrain vu de dessus, filet au centre : avants (4-3-2) contre le filet, arrières (5-6-1) au fond. */
-function Court({ match }: { match: MatchState }) {
-  const half = (side: TeamSide) => {
-    const court = match.winner
-      ? []
-      : onCourt(match[side], match.teams[side], match.serving === side, match.rules);
-    const at = (position: number) => court.find((c) => c.position === position);
-    // Colonnes du fond vers le filet ; l'adversaire est vu en miroir.
-    const columns =
-      side === 'home'
-        ? [
-            [5, 6, 1],
-            [4, 3, 2],
-          ]
-        : [
-            [2, 3, 4],
-            [1, 6, 5],
-          ];
-    return (
-      <div className="grid flex-1 grid-cols-2 gap-1">
-        {columns.map((column, ci) => (
-          <div key={ci} className="flex flex-col gap-1">
-            {column.map((position) => {
-              const c = at(position);
-              const serving = position === 1 && match.serving === side && !match.winner;
-              return (
-                <div
-                  key={position}
-                  className={`flex min-h-14 flex-col justify-center rounded px-2 py-1 text-xs ${
-                    c?.role === 'libero'
-                      ? 'bg-amber-200/70 dark:bg-amber-900/60'
-                      : 'bg-white/70 dark:bg-zinc-900/70'
-                  } ${serving ? 'ring-2 ring-orange-500' : ''}`}
-                  title={c ? `${c.player.name}, ${ROLE_LABEL[c.role]}` : undefined}
-                >
-                  <span className="text-zinc-500">
-                    {position} · {c ? ROLE_SHORT[c.role] : ''}
-                  </span>
-                  <span className="truncate font-medium">{c?.player.name ?? ''}</span>
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    );
-  };
-  if (match.winner) return null;
-  return (
-    <section aria-label="Terrain" className="flex flex-col gap-1">
-      <div className="flex justify-between text-xs text-zinc-500">
-        <span>{match.home.name}</span>
-        <span>{match.away.name}</span>
-      </div>
-      <div className="flex items-stretch gap-1 rounded-lg bg-orange-100 p-2 dark:bg-orange-950/40">
-        {half('home')}
-        <div className="w-1 rounded bg-zinc-700 dark:bg-zinc-300" aria-label="Filet" />
-        {half('away')}
-      </div>
     </section>
   );
 }

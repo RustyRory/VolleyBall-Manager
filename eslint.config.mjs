@@ -56,5 +56,31 @@ export default tseslint.config(
     },
   },
 
+  // La vue 2D rejoue le moteur sans dépendre de React : elle reste réutilisable hors de Next.js.
+  {
+    files: ['packages/match-view/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['react', 'react-*', 'next', 'next/*'],
+              message: 'La vue 2D ne dépend pas de React : elle est pilotée par l’application.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Math',
+          property: 'random',
+          message: 'La vue rejoue le journal du moteur : aucun hasard propre.',
+        },
+      ],
+    },
+  },
+
   prettier,
 );
