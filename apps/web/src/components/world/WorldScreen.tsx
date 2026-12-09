@@ -3,8 +3,10 @@
 import { useMemo, useState } from 'react';
 import type { Gender } from '@vbm/engine';
 import {
+  CSV_TEMPLATE,
   LEVELS,
   createSeason,
+  parseClubsCsv,
   endSeason,
   generateWorld,
   level,
@@ -12,7 +14,7 @@ import {
   seasonOver,
   standings,
 } from '@vbm/game';
-import type { LevelId, Move, Season, World } from '@vbm/game';
+import type { ImportResult, LevelId, Move, Season, World } from '@vbm/game';
 
 interface Career {
   world: World;
@@ -22,8 +24,12 @@ interface Career {
   previous: World | undefined;
 }
 
-function start(gender: Gender, seed: number): Career {
-  const world = generateWorld({ seed, gender });
+function start(gender: Gender, seed: number, imported?: ImportResult, fill = true): Career {
+  const world = generateWorld({
+    seed,
+    gender,
+    ...(imported ? { clubs: imported.clubs, fillWithFictional: fill } : {}),
+  });
   return { world, season: createSeason(world), lastMoves: [], previous: undefined };
 }
 
@@ -35,16 +41,79 @@ export function WorldScreen() {
   const [levelId, setLevelId] = useState<LevelId>('PROA');
   const [leagueId, setLeagueId] = useState('PROA');
   const [busy, setBusy] = useState(false);
+  const [source, setSource] = useState<'fictional' | 'import'>('fictional');
+  const [imported, setImported] = useState<{ file: string; result: ImportResult } | null>(null);
+  const [fill, setFill] = useState(true);
 
   if (!career) {
+    const importedForGender = imported?.result.clubs.filter((c) => c.gender === gender).length ?? 0;
+    const canStart = source === 'fictional' || importedForGender > 0;
     return (
       <form
         className="flex flex-col gap-6 rounded-lg border border-zinc-200 p-6 dark:border-zinc-800"
         onSubmit={(e) => {
           e.preventDefault();
-          setCareer(start(gender, seed));
+          if (!canStart) return;
+          setCareer(
+            source === 'import' && imported
+              ? start(gender, seed, imported.result, fill)
+              : start(gender, seed),
+          );
         }}
       >
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 font-medium">Clubs</legend>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="source"
+              checked={source === 'fictional'}
+              onChange={() => setSource('fictional')}
+            />
+            Monde fictif (environ 2 850 clubs générés)
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="source"
+              checked={source === 'import'}
+              onChange={() => setSource('import')}
+            />
+            Importer un fichier de clubs (CSV)
+          </label>
+        </fieldset>
+
+        {source === 'import' && (
+          <section className="flex flex-col gap-3 rounded border border-zinc-200 p-4 text-sm dark:border-zinc-800">
+            <p className="text-zinc-600 dark:text-zinc-400">
+              Une ligne par équipe : <code>nom;ville;departement;genre;niveau;note</code>. Le
+              fichier reste sur ton appareil, rien n’est envoyé.{' '}
+              <a
+                href={`data:text/csv;charset=utf-8,${encodeURIComponent(CSV_TEMPLATE)}`}
+                download="modele-clubs.csv"
+                className="underline"
+              >
+                Télécharger le modèle
+              </a>
+            </p>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              aria-label="Fichier de clubs"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setImported({ file: file.name, result: parseClubsCsv(await file.text()) });
+              }}
+            />
+            {imported && <ImportReport imported={imported} gender={gender} />}
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} />
+              Compléter les poules avec des clubs fictifs
+            </label>
+          </section>
+        )}
+
         <fieldset className="flex gap-4">
           <legend className="mb-2 font-medium">Monde</legend>
           {(['male', 'female'] as const).map((g) => (
@@ -71,7 +140,8 @@ export function WorldScreen() {
         </label>
         <button
           type="submit"
-          className="self-start rounded bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700"
+          disabled={!canStart}
+          className="self-start rounded bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-40"
         >
           Générer le monde
         </button>
@@ -211,6 +281,51 @@ export function WorldScreen() {
   );
 }
 
+function ImportReport({
+  imported,
+  gender,
+}: {
+  imported: { file: string; result: ImportResult };
+  gender: Gender;
+}) {
+  const { clubs, errors } = imported.result;
+  const forGender = clubs.filter((c) => c.gender === gender).length;
+  const byLevel = [...LEVELS]
+    .reverse()
+    .map((l) => ({
+      level: l,
+      count: clubs.filter((c) => c.gender === gender && c.level === l.id).length,
+    }))
+    .filter((x) => x.count > 0);
+  return (
+    <div role="status" className="flex flex-col gap-2">
+      <p>
+        <strong>{imported.file}</strong> : {clubs.length} équipe{clubs.length > 1 ? 's' : ''} lue
+        {clubs.length > 1 ? 's' : ''}, dont {forGender} en{' '}
+        {gender === 'male' ? 'masculin' : 'féminin'}
+        {errors.length > 0 &&
+          `, ${errors.length} ligne${errors.length > 1 ? 's' : ''} écartée${errors.length > 1 ? 's' : ''}`}
+        .
+      </p>
+      {byLevel.length > 0 && (
+        <p className="text-zinc-600 dark:text-zinc-400">
+          {byLevel.map((x) => `${x.level.short} : ${x.count}`).join(' · ')}
+        </p>
+      )}
+      {errors.length > 0 && (
+        <ul className="max-h-40 overflow-y-auto rounded bg-red-50 p-2 text-red-800 dark:bg-red-950 dark:text-red-200">
+          {errors.slice(0, 50).map((e) => (
+            <li key={e.line}>
+              Ligne {e.line} : {e.message}
+            </li>
+          ))}
+          {errors.length > 50 && <li>… et {errors.length - 50} autres</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function LeagueView({ career, leagueId }: { career: Career; leagueId: string }) {
   const { world, season, lastMoves, previous } = career;
   const league = world.leagues[leagueId]!;
@@ -224,6 +339,10 @@ function LeagueView({ career, leagueId }: { career: Career; leagueId: string }) 
   const leagueName = (id: string) => world.leagues[id]?.name ?? previous?.leagues[id]?.name ?? id;
   const arrivals = lastMoves.filter((m) => m.to === leagueId);
   const parent = league.parent ? world.leagues[league.parent] : undefined;
+  const hasImported = useMemo(
+    () => Object.values(world.clubs).some((c) => c.source === 'imported'),
+    [world],
+  );
 
   return (
     <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
@@ -266,7 +385,14 @@ function LeagueView({ career, leagueId }: { career: Career; leagueId: string }) 
                   className={`border-t border-zinc-100 dark:border-zinc-900 ${zone}`}
                 >
                   <td className="py-1 pr-2 pl-1">{i + 1}</td>
-                  <td className="pr-2">{name(row.club)}</td>
+                  <td className="pr-2">
+                    {name(row.club)}
+                    {world.clubs[row.club]?.source === 'generated' && hasImported && (
+                      <span className="ml-1 text-xs text-zinc-400" title="Club fictif">
+                        fictif
+                      </span>
+                    )}
+                  </td>
                   <td className="px-1 text-zinc-500">{world.clubs[row.club]?.rating.toFixed(1)}</td>
                   <td className="px-1">{row.played}</td>
                   <td className="px-1">{row.won}</td>

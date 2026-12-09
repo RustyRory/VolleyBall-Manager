@@ -5,6 +5,7 @@ import type { Department } from './geography';
 import { LEVELS, N2_OF_N3, N3_POOLS, OVERSEAS_STRENGTH_OFFSET, level } from './pyramid';
 import type { LevelId } from './pyramid';
 import { clubName } from './names';
+import type { ImportedClub } from './import';
 
 /**
  * Monde de jeu : toute la pyramide française, clubs fictifs générés à graine.
@@ -21,6 +22,9 @@ export interface Club {
   /** Niveau moyen de l'effectif, sur l'échelle 1-20 du moteur. */
   rating: number;
   league: string;
+  city?: string;
+  /** Club généré par le jeu ou importé depuis un fichier (seuls ces derniers s'exportent). */
+  source: 'generated' | 'imported';
 }
 
 export interface League {
@@ -207,6 +211,7 @@ export function createClub(
       Math.round(clamp(gaussian(rng, strengthOf(league.level, dep.region), 0.6), 1, 19) * 100) /
       100,
     league: league.id,
+    source: 'generated',
   };
   world.clubs[id] = club;
   league.clubs.push(id);
@@ -217,22 +222,75 @@ export interface WorldOptions {
   seed: number;
   gender: Gender;
   year?: number;
+  /** Clubs importés d'un fichier ; ceux de l'autre genre sont ignorés. */
+  clubs?: readonly ImportedClub[];
+  /** Complète les poules avec des clubs fictifs (par défaut oui). */
+  fillWithFictional?: boolean;
 }
 
-/** Génère tout le monde : environ 2 800 clubs répartis sur les 10 niveaux. */
-export function generateWorld({ seed, gender, year = 2027 }: WorldOptions): World {
+/**
+ * Génère tout le monde : environ 2 800 clubs répartis sur les 10 niveaux. Les clubs importés
+ * prennent leur place d'abord, dans la poule de leur département ; une poule trop pleine
+ * s'agrandit, une poule incomplète se complète de clubs fictifs.
+ */
+export function generateWorld({
+  seed,
+  gender,
+  year = 2027,
+  clubs: imported = [],
+  fillWithFictional = true,
+}: WorldOptions): World {
   const rng = createRng(seed);
   const world: World = { seed, gender, year, clubs: {}, leagues: buildLeagues(gender) };
   const usedNames = new Set<string>();
+
+  for (const entry of imported) {
+    if (entry.gender !== gender) continue;
+    const league = leagueFor(world, entry);
+    if (!league) continue;
+    const dep = departmentOf(entry.department);
+    const id = `c${Object.keys(world.clubs).length + 1}`;
+    world.clubs[id] = {
+      id,
+      name: entry.name,
+      department: dep.code,
+      region: dep.region,
+      rating:
+        entry.rating ??
+        Math.round(clamp(gaussian(rng, strengthOf(league.level, dep.region), 0.6), 1, 19) * 100) /
+          100,
+      league: league.id,
+      ...(entry.city ? { city: entry.city } : {}),
+      source: 'imported',
+    };
+    league.clubs.push(id);
+    usedNames.add(entry.name);
+  }
+
+  for (const league of Object.values(world.leagues)) {
+    league.size = fillWithFictional
+      ? Math.max(league.size, league.clubs.length)
+      : league.clubs.length;
+  }
+
   // Du plus haut niveau au plus bas : les clubs historiques des grandes villes prennent les noms en premier.
   const ordered = [...LEVELS].sort((a, b) => b.rank - a.rank);
   for (const def of ordered) {
     for (const league of Object.values(world.leagues)) {
       if (league.level !== def.id) continue;
-      for (let i = 0; i < league.size; i += 1) createClub(rng, world, league, usedNames);
+      while (league.clubs.length < league.size) createClub(rng, world, league, usedNames);
     }
   }
   return world;
+}
+
+/** Poule d'un club importé : celle de son niveau dans la chaîne de son département. */
+export function leagueFor(
+  world: Pick<World, 'leagues'>,
+  club: Pick<ImportedClub, 'department' | 'level'>,
+): League | undefined {
+  const id = leagueChain(club.department)[level(club.level).rank - 1];
+  return id ? world.leagues[id] : undefined;
 }
 
 export const describeTerritory = (league: League): string =>

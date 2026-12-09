@@ -7,4 +7,5 @@ export * from './pyramid';
 export * from './world';
 export * from './season';
 export * from './promotion';
+export * from './import';
 export { clubName, townName } from './names';
