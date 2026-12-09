@@ -146,6 +146,22 @@ un bilan annonce la montée, le maintien ou la relégation, et la saison suivant
   plusieurs carrières possibles. Une carrière pèse quelques Mo ; SQLite dans l'OPFS prendra le relais
   derrière la même façade.
 
+### Effectif, tactique et entraînement
+
+Le club géré a son propre effectif (`career.team`), qui évolue au fil des semaines ; les autres
+clubs restent générés à la volée depuis la graine.
+
+- **Effectif** : note au poste, taille, forme, fatigue et moral de chaque joueur.
+- **Tactique** : système (5-1, 6-2, 4-2), six de départ et poste joué, libéro, type et cible du
+  service, réception à 2, 3 ou 4, tempo, répartition des attaques. `setTactic` refuse une
+  composition illégale ; l'écran signale aussi ce qui est légal mais pénalisant (pas de passeur...).
+  « Composition automatique » (`autoLineup`) prend le meilleur joueur à chaque poste.
+- **Entraînement** : un thème (service, réception, passe, attaque, contre, défense, physique ou
+  repos) et une intensité, appliqués après chaque journée par `trainWeek` (`packages/game/src/squad.ts`).
+  La progression ralentit près du maximum et avec la fatigue ; l'intensité fatigue, les matchs
+  aussi, et la condition pèse sur les matchs via le moteur. Les anciennes sauvegardes sont mises à
+  niveau au chargement (`upgradeCareer`).
+
 ## Monde de jeu (`@vbm/game`)
 
 La page `/monde` génère toute la pyramide française et fait jouer des saisons : 10 niveaux, de la
