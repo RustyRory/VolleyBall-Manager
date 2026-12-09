@@ -23,6 +23,10 @@ describe('liveReducer', () => {
     expect(before.match.rally).toBe(0);
     expect(after.match.rally).toBe(1);
     expect(after.match.score.home + after.match.score.away).toBe(1);
+    // La vue 2D reçoit le point joué et l'état d'avant, à montrer pendant l'animation.
+    expect(after.lastRally?.before).toBe(before.match);
+    expect(after.lastRally?.events.at(-1)?.type).toMatch(/point|setEnd|setStart|timeout/);
+    expect(after.lastRally?.court.home).toHaveLength(6);
   });
 
   it('va au bout du match et reste déterministe', () => {

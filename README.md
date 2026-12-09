@@ -5,8 +5,8 @@ Le joueur dirige un club sur plusieurs saisons : effectif, système de jeu, pré
 puis simulation point par point avec des décisions en direct.
 
 Le projet en est au début de la **phase 2 (prototype web)** : la page `/match` joue un match amical
-entre deux clubs fictifs, point par point, avec commentaire texte, temps morts et remplacements.
-La vue 2D (PixiJS) viendra se brancher sur le même journal d'événements.
+entre deux clubs fictifs, point par point, sur un terrain 2D animé (PixiJS), avec commentaire texte,
+temps morts et remplacements.
 
 ## Prérequis
 
@@ -50,13 +50,13 @@ apps/
   web/            Application Next.js (App Router, TypeScript strict, Tailwind CSS)
 packages/
   engine/         Moteur de simulation : TypeScript pur, déterministe, sans interface
+  match-view/     Vue 2D du match : rejoue le journal d'événements du moteur avec PixiJS
 ```
 
 Paquets prévus par le document de cadrage, à créer quand ils deviendront utiles :
 
 - `packages/game` : saison, calendrier, IA des clubs, marché des transferts
 - `packages/db` : schéma Drizzle commun à SQLite (navigateur) et PostgreSQL (serveur)
-- `packages/match-view` : vue 2D du match avec PixiJS, rejouée depuis les événements du moteur
 
 ## Principes du moteur (`@vbm/engine`)
 
@@ -113,9 +113,24 @@ des deux équipes et une graine, puis jouer le match à la vitesse voulue ou poi
 | `src/lib/match/commentary.ts`            | Commentaire texte tiré du journal d'événements du moteur   |
 | `src/components/match/MatchScreen.tsx`   | Réglages du match                                          |
 | `src/components/match/LiveMatchView.tsx` | Score, terrain, banc de touche, commentaire, statistiques  |
+| `src/components/match/CourtView2D.tsx`   | Terrain 2D, PixiJS chargé côté client uniquement           |
 
 L'équipe du joueur est toujours à domicile. Le match tourne sur le fil principal : un point coûte
 moins d'une milliseconde. Le Web Worker du cadrage servira à simuler une journée entière (phase 3).
+Le point suivant part à la fin de l'animation du précédent ; le score et le commentaire attendent
+la fin de l'échange pour ne pas le gâcher.
+
+## Vue 2D (`@vbm/match-view`)
+
+La vue ne simule rien : elle traduit les événements d'un point (service, réception, passe, attaque,
+contre, défense) en trajectoires de balle et en déplacements de joueurs, sans hasard.
+
+| Fichier       | Rôle                                                                      |
+| ------------- | ------------------------------------------------------------------------- |
+| `geometry.ts` | Terrain en mètres, places des positions 1 à 6, points de passe et attaque |
+| `snapshot.ts` | Qui est où avant le service (libéro compris), depuis l'état du moteur     |
+| `timeline.ts` | Chronologie d'un échange et échantillonnage à l'instant t (testé)         |
+| `pixi.ts`     | Rendu PixiJS (`@vbm/match-view/pixi`), seul fichier lié au navigateur     |
 
 ## Feuille de route
 

@@ -1,0 +1,25 @@
+{
+  "name": "@vbm/match-view",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vue 2D du match : rejoue le journal d'événements du moteur avec PixiJS.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./pixi": "./src/pixi.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@vbm/engine": "workspace:*",
+    "pixi.js": "^8.23.0"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
