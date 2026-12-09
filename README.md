@@ -162,6 +162,23 @@ clubs restent générés à la volée depuis la graine.
   aussi, et la condition pèse sur les matchs via le moteur. Les anciennes sauvegardes sont mises à
   niveau au chargement (`upgradeCareer`).
 
+### Évolution des joueurs
+
+Chaque joueur du club a un âge et un potentiel (note maximale à son poste), tirés de la graine
+(`packages/game/src/development.ts`).
+
+- **À l'entraînement**, les jeunes progressent vite, les anciens peu, et la progression s'éteint
+  à l'approche du potentiel (`growthFactor`).
+- **À l'intersaison** (`offseason`), tout le monde prend un an : les moins de 26 ans progressent
+  vers leur potentiel, le physique décline à partir de 29 ans, la technique à partir de 32, le
+  mental s'affine jusqu'à 33. La condition repart à neuf.
+- **Retraites** à partir de 33 ans (15 %, puis +20 % par an, toujours à 38). Chaque retraité est
+  remplacé, poste pour poste, par un jeune de 17 à 19 ans du centre de formation, au niveau du club
+  et avec de la marge. La composition est refaite si un titulaire est parti.
+- **La note du club suit son effectif** d'une saison à l'autre (`squadRating`), au lieu de la
+  dérive générique des autres clubs. Le bilan de fin de saison liste retraites, arrivées, progrès
+  et déclins.
+
 ## Monde de jeu (`@vbm/game`)
 
 La page `/monde` génère toute la pyramide française et fait jouer des saisons : 10 niveaux, de la

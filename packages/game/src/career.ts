@@ -1,10 +1,13 @@
 import { FEMALE_PROFILE, MALE_PROFILE, createRng, validateTactic } from '@vbm/engine';
 import type { MatchSetup, PlayProfile, Score, Tactic, Team, TeamSide } from '@vbm/engine';
+import { offseason, squadRating, withBios } from './development';
+import type { PlayerChange } from './development';
 import { DEFAULT_TRAINING, trainWeek } from './squad';
 import type { TrainingPlan } from './squad';
 import { endSeason } from './promotion';
 import type { Move } from './promotion';
 import { level } from './pyramid';
+import { clamp } from './world';
 import { clubTeam, createSeason, hashSeed, playRound, seasonOver, standings } from './season';
 import type { Fixture, MatchResult, Season } from './season';
 import type { World } from './world';
@@ -26,6 +29,10 @@ export interface SeasonSummary {
   outcome: 'up' | 'down' | 'stay';
   /** Division de la saison suivante. */
   nextLeagueName: string;
+  /** Intersaison du club : retraites, jeunes formés au club, évolution des joueurs restés. */
+  retired?: PlayerChange[];
+  arrivals?: PlayerChange[];
+  changes?: PlayerChange[];
 }
 
 export interface Career {
@@ -39,10 +46,16 @@ export interface Career {
   /** Effectif du club, conservé d'un match à l'autre : il s'entraîne et se fatigue. */
   team: Team;
   training: TrainingPlan;
+  /**
+   * Écart entre la note du club (échelle de génération) et celle de son effectif : la note du
+   * club suit l'effectif d'une saison à l'autre.
+   */
+  ratingGap: number;
 }
 
 export function createCareer(id: string, world: World, clubId: string): Career {
   if (!world.clubs[clubId]) throw new Error(`Club inconnu : ${clubId}`);
+  const team = withBios(world.seed, clubTeam(world, clubId));
   return {
     id,
     clubId,
@@ -50,18 +63,20 @@ export function createCareer(id: string, world: World, clubId: string): Career {
     season: createSeason(world),
     history: [],
     lastMoves: [],
-    team: clubTeam(world, clubId),
+    team,
     training: DEFAULT_TRAINING,
+    ratingGap: world.clubs[clubId]!.rating - squadRating(team),
   };
 }
 
 /** Met à niveau une sauvegarde d'une version précédente (sans effectif propre). */
 export function upgradeCareer(career: Career): Career {
-  if (career.team && career.training) return career;
+  const team = withBios(career.world.seed, career.team ?? clubTeam(career.world, career.clubId));
   return {
     ...career,
-    team: career.team ?? clubTeam(career.world, career.clubId),
+    team,
     training: career.training ?? DEFAULT_TRAINING,
+    ratingGap: career.ratingGap ?? careerClub(career).rating - squadRating(team),
   };
 }
 
@@ -176,6 +191,17 @@ export function finishSeason(career: Career): Career {
   const end = endSeason(career.world, career.season);
   const nextLeague = end.world.leagues[end.world.clubs[career.clubId]!.league]!;
   const move = end.moves.find((m) => m.club === career.clubId);
+  const summer = offseason(career.team, {
+    seed: career.world.seed,
+    year: career.season.year,
+    gender: career.world.gender,
+    clubLevel: careerClub(career).rating,
+  });
+  // La note du club suit son effectif, au lieu de la dérive générique de l'intersaison.
+  const club = end.world.clubs[career.clubId]!;
+  const rating =
+    Math.round(clamp(squadRating(summer.team) + career.ratingGap, 1, 19.5) * 100) / 100;
+  const world = { ...end.world, clubs: { ...end.world.clubs, [club.id]: { ...club, rating } } };
   const summary: SeasonSummary = {
     year: career.season.year,
     league: league.id,
@@ -187,11 +213,15 @@ export function finishSeason(career: Career): Career {
     lost: row.lost,
     outcome: move?.kind ?? 'stay',
     nextLeagueName: nextLeague.name,
+    retired: summer.retired,
+    arrivals: summer.arrivals,
+    changes: summer.changes,
   };
   return {
     ...career,
-    world: end.world,
-    season: createSeason(end.world),
+    world,
+    team: summer.team,
+    season: createSeason(world),
     history: [...career.history, summary],
     lastMoves: end.moves,
   };

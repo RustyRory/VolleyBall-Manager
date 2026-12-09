@@ -143,6 +143,18 @@ export function teamRating(team: Team): number {
   return round2(notes.reduce((a, b) => a + b, 0) / Math.max(1, notes.length));
 }
 
+/**
+ * Coefficient de progression à l'entraînement : les jeunes apprennent vite, les anciens peu, et
+ * personne ne dépasse vraiment son potentiel. 1 pour un joueur sans âge ni potentiel.
+ */
+export function growthFactor(player: Player): number {
+  if (player.age === undefined || player.potential === undefined) return 1;
+  const age = player.age;
+  const ageFactor = age <= 21 ? 1.4 : age <= 25 ? 1.1 : age <= 29 ? 0.8 : age <= 32 ? 0.5 : 0.3;
+  const room = clamp((player.potential - overallRating(player)) / 2, 0.05, 1);
+  return ageFactor * room;
+}
+
 export interface WeekInput {
   plan: TrainingPlan;
   /** Joueurs qui ont joué le match de la semaine. */
@@ -161,10 +173,11 @@ export function trainWeek(rng: Rng, team: Team, { plan, played, won }: WeekInput
   const players = team.players.map((player) => {
     const c = player.condition ?? NEUTRAL_CONDITION;
     const attributes = { ...player.attributes };
+    const growth = growthFactor(player);
     for (const key of TRAINING_ATTRIBUTES[plan.focus]) {
       const value = attributes[key];
       const headroom = clamp((20 - value) / 10, 0.1, 1);
-      const gain = WEEKLY_GAIN * intensity.gain * headroom * (1 - c.fatigue / 200);
+      const gain = WEEKLY_GAIN * intensity.gain * headroom * (1 - c.fatigue / 200) * growth;
       attributes[key] = round2(clamp(value + gain * (0.6 + 0.8 * rng.next()), 1, 20));
     }
     // L'endurance limite la fatigue de la semaine.
