@@ -7,6 +7,7 @@ import type { MatchSetup, MatchState, Player, TeamSide } from '@vbm/engine';
 import { commentary, namesFor } from '@/lib/match/commentary';
 import type { CommentaryLine } from '@/lib/match/commentary';
 import { PLAYER_SIDE, liveReducer, startLive } from '@/lib/match/live';
+import type { LiveMatch } from '@/lib/match/live';
 import type { LiveAction } from '@/lib/match/live';
 import { CourtView2D } from './CourtView2D';
 import { ROLE_SHORT } from './labels';
@@ -21,8 +22,24 @@ const SPEEDS = [
 /** Pause après la fin d'un échange, avant le service suivant (à vitesse normale). */
 const BETWEEN_RALLIES_MS = 900;
 
-export function LiveMatchView({ setup, onLeave }: { setup: MatchSetup; onLeave: () => void }) {
-  const [live, dispatch] = useReducer(liveReducer, setup, startLive);
+export function LiveMatchView({
+  setup,
+  onLeave,
+  playerSide = PLAYER_SIDE,
+  leaveLabel = 'Nouveau match',
+  onFinished,
+}: {
+  setup: MatchSetup;
+  onLeave: () => void;
+  /** Équipe dirigée par le joueur (à domicile par défaut). */
+  playerSide?: TeamSide;
+  leaveLabel?: string;
+  /** Match terminé : le bouton principal transmet l'état final (carrière). */
+  onFinished?: (match: MatchState) => void;
+}) {
+  const [live, dispatch] = useReducer(liveReducer, setup, (s): LiveMatch =>
+    startLive(s, playerSide),
+  );
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const factor = SPEEDS[speed]?.factor ?? 1;
@@ -61,7 +78,7 @@ export function LiveMatchView({ setup, onLeave }: { setup: MatchSetup; onLeave: 
 
   return (
     <div className="flex flex-col gap-6">
-      <Scoreboard match={match} />
+      <Scoreboard match={match} playerSide={playerSide} />
 
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -105,9 +122,26 @@ export function LiveMatchView({ setup, onLeave }: { setup: MatchSetup; onLeave: 
           onClick={onLeave}
           className="ml-auto rounded px-3 py-2 text-sm text-zinc-600 underline dark:text-zinc-400"
         >
-          Nouveau match
+          {leaveLabel}
         </button>
       </div>
+
+      {over && onFinished && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950">
+          <span className="font-medium">
+            {live.match.winner === playerSide ? 'Victoire' : 'Défaite'}{' '}
+            {live.match.setsWon[playerSide]}-
+            {live.match.setsWon[playerSide === 'home' ? 'away' : 'home']}
+          </span>
+          <button
+            type="button"
+            onClick={() => onFinished(live.match)}
+            className="rounded bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700"
+          >
+            Enregistrer le résultat et continuer
+          </button>
+        </div>
+      )}
 
       {live.error && (
         <p
@@ -130,8 +164,8 @@ export function LiveMatchView({ setup, onLeave }: { setup: MatchSetup; onLeave: 
       />
 
       <div className="grid gap-6 md:grid-cols-2">
-        <CoachPanel match={match} dispatch={dispatch} />
-        <Commentary lines={lines} />
+        <CoachPanel match={match} dispatch={dispatch} playerSide={playerSide} />
+        <Commentary lines={lines} playerSide={playerSide} />
       </div>
 
       <StatsTables match={match} />
@@ -139,7 +173,7 @@ export function LiveMatchView({ setup, onLeave }: { setup: MatchSetup; onLeave: 
   );
 }
 
-function Scoreboard({ match }: { match: MatchState }) {
+function Scoreboard({ match, playerSide }: { match: MatchState; playerSide: TeamSide }) {
   const row = (side: TeamSide) => (
     <div className="flex items-center gap-3">
       <span
@@ -148,7 +182,7 @@ function Scoreboard({ match }: { match: MatchState }) {
       />
       <span className={`flex-1 truncate ${match.winner === side ? 'font-semibold' : ''}`}>
         {match[side].name}
-        {side === PLAYER_SIDE && <span className="ml-2 text-xs text-zinc-500">(toi)</span>}
+        {side === playerSide && <span className="ml-2 text-xs text-zinc-500">(toi)</span>}
       </span>
       {match.setScores.map((s, i) => (
         <span key={i} className="w-7 text-center text-sm text-zinc-500 tabular-nums">
@@ -177,12 +211,14 @@ function Scoreboard({ match }: { match: MatchState }) {
 function CoachPanel({
   match,
   dispatch,
+  playerSide,
 }: {
   match: MatchState;
   dispatch: (action: LiveAction) => void;
+  playerSide: TeamSide;
 }) {
-  const team = match[PLAYER_SIDE];
-  const state = match.teams[PLAYER_SIDE];
+  const team = match[playerSide];
+  const state = match.teams[playerSide];
   const onCourtIds = state.slots;
   const bench = team.players.filter(
     (p) => !onCourtIds.includes(p.id) && p.id !== team.tactic.libero,
@@ -265,7 +301,13 @@ function CoachPanel({
   );
 }
 
-function Commentary({ lines }: { lines: readonly CommentaryLine[] }) {
+function Commentary({
+  lines,
+  playerSide,
+}: {
+  lines: readonly CommentaryLine[];
+  playerSide: TeamSide;
+}) {
   const recent = lines.slice(-40).reverse();
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
@@ -275,7 +317,7 @@ function Commentary({ lines }: { lines: readonly CommentaryLine[] }) {
           <li
             key={line.key}
             className={`flex gap-2 ${line.highlight ? 'font-semibold' : ''} ${
-              line.team === PLAYER_SIDE ? '' : 'text-zinc-600 dark:text-zinc-400'
+              line.team === playerSide ? '' : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
             {line.score && (
