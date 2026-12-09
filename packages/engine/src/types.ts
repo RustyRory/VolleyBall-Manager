@@ -58,6 +58,10 @@ export interface Player {
   secondaryRoles?: readonly Role[];
   attributes: Attributes;
   condition?: PlayerCondition;
+  /** Âge en années (mode carrière ; le moteur de match l'ignore). */
+  age?: number;
+  /** Note globale que le joueur peut atteindre à son poste (mode carrière). */
+  potential?: number;
 }
 
 /** Positions officielles sur le terrain : 1 = serveur (arrière droit), 2-3-4 à l'avant. */

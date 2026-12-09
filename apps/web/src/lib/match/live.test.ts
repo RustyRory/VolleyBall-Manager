@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { createFriendly } from './fixture';
+import { AI_SIDE, PLAYER_SIDE, liveReducer, pointsConcededInARow, startLive } from './live';
+
+const setup = () => createFriendly({ gender: 'female', homeLevel: 12, awayLevel: 12, seed: 7 });
+
+describe('createFriendly', () => {
+  it('donne le même match pour la même graine', () => {
+    expect(setup()).toEqual(setup());
+  });
+
+  it('oppose deux clubs fictifs différents', () => {
+    const { home, away } = setup();
+    expect(home.name).not.toBe(away.name);
+    expect(home.players).toHaveLength(14);
+  });
+});
+
+describe('liveReducer', () => {
+  it("joue un point sans modifier l'état précédent", () => {
+    const before = startLive(setup());
+    const after = liveReducer(before, { type: 'point' });
+    expect(before.match.rally).toBe(0);
+    expect(after.match.rally).toBe(1);
+    expect(after.match.score.home + after.match.score.away).toBe(1);
+    // La vue 2D reçoit le point joué et l'état d'avant, à montrer pendant l'animation.
+    expect(after.lastRally?.before).toBe(before.match);
+    expect(after.lastRally?.events.at(-1)?.type).toMatch(/point|setEnd|setStart|timeout/);
+    expect(after.lastRally?.court.home).toHaveLength(6);
+  });
+
+  it('va au bout du match et reste déterministe', () => {
+    const a = liveReducer(startLive(setup()), { type: 'finish' });
+    const b = liveReducer(startLive(setup()), { type: 'finish' });
+    expect(a.match.winner).toBeDefined();
+    expect(a.match.setScores).toEqual(b.match.setScores);
+    expect(liveReducer(a, { type: 'point' })).toBe(a);
+  });
+
+  it('refuse un troisième temps mort dans le set avec un message', () => {
+    let live = startLive(setup());
+    live = liveReducer(live, { type: 'timeout' });
+    live = liveReducer(live, { type: 'timeout' });
+    expect(live.error).toBeUndefined();
+    live = liveReducer(live, { type: 'timeout' });
+    expect(live.error).toMatch(/temps mort/i);
+    expect(live.match.teams[PLAYER_SIDE].timeoutsUsed).toBe(2);
+    expect(liveReducer(live, { type: 'dismissError' }).error).toBeUndefined();
+  });
+
+  it('applique un remplacement du joueur', () => {
+    const live = startLive(setup());
+    const out = live.match.teams.home.slots[1];
+    const bench = live.match.home.players.find(
+      (p) =>
+        !live.match.teams.home.slots.includes(p.id) &&
+        p.id !== live.match.home.tactic.libero &&
+        p.role === 'outside',
+    );
+    const next = liveReducer(live, { type: 'substitution', out, in: bench!.id });
+    expect(next.error).toBeUndefined();
+    expect(next.match.teams.home.slots[1]).toBe(bench!.id);
+  });
+});
+
+describe('IA adverse', () => {
+  it('ne dépasse jamais ses temps morts et casse les séries', () => {
+    const live = liveReducer(startLive(setup()), { type: 'finish' });
+    const timeouts = live.match.events.flatMap((e) =>
+      e.type === 'timeout' && e.team === AI_SIDE ? [e] : [],
+    );
+    expect(timeouts.length).toBeGreaterThan(0);
+    for (let set = 1; set <= live.match.set; set += 1) {
+      expect(timeouts.filter((e) => e.set === set).length).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('compte les points encaissés à la suite depuis le dernier temps mort', () => {
+    const live = startLive(setup());
+    expect(pointsConcededInARow(live.match, AI_SIDE)).toBe(0);
+  });
+});

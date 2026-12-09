@@ -4,31 +4,6 @@ services:
   web:
     image: ${VBM_IMAGE:-ghcr.io/rustyrory/volleyball-manager:latest}
     restart: unless-stopped
-    # Pas de port publié : seul Caddy parle à l'appli, via le réseau interne.
-    expose:
-      - '3000'
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    depends_on:
-      - web
-    # Permet de viser une autre appli du VPS (ex. qw-app) depuis le Caddyfile.
-    extra_hosts:
-      - 'host.docker.internal:host-gateway'
-    environment:
-      VBM_DOMAIN: ${VBM_DOMAIN:?définis VBM_DOMAIN dans .env}
-      ACME_EMAIL: ${ACME_EMAIL:-}
+    # Écoute uniquement en local : nginx (sur l'hôte) expose l'appli en HTTPS.
     ports:
-      - '80:80'
-      - '443:443'
-      - '443:443/udp'
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-
-volumes:
-  # Certificats Let's Encrypt : à conserver entre les redéploiements.
-  caddy_data:
-  caddy_config:
+      - '127.0.0.1:${VBM_PORT:-3001}:3000'

@@ -19,3 +19,7 @@ coverage/
 # Divers
 .DS_Store
 *.log
+
+# Bases de clubs réels : usage personnel, jamais dans le dépôt (cadrage, section 2)
+donnees-privees/
+*.clubs.csv

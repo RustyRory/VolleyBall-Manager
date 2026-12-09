@@ -24,9 +24,9 @@ export default tseslint.config(
     settings: { next: { rootDir: 'apps/web' } },
   },
 
-  // Le moteur reste pur : aucune dépendance à l'interface ni au navigateur.
+  // Le moteur et le monde de jeu restent purs : aucune dépendance à l'interface ni au navigateur.
   {
-    files: ['packages/engine/**/*.ts'],
+    files: ['packages/engine/**/*.ts', 'packages/game/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -51,6 +51,32 @@ export default tseslint.config(
           object: 'Math',
           property: 'random',
           message: 'Utiliser le PRNG à graine (createRng) pour garder le moteur déterministe.',
+        },
+      ],
+    },
+  },
+
+  // La vue 2D rejoue le moteur sans dépendre de React : elle reste réutilisable hors de Next.js.
+  {
+    files: ['packages/match-view/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['react', 'react-*', 'next', 'next/*'],
+              message: 'La vue 2D ne dépend pas de React : elle est pilotée par l’application.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Math',
+          property: 'random',
+          message: 'La vue rejoue le journal du moteur : aucun hasard propre.',
         },
       ],
     },

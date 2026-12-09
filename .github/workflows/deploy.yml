@@ -69,7 +69,7 @@ jobs:
           TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          scp deploy/compose.yaml deploy/Caddyfile "vps:$DIR/"
+          scp deploy/compose.yaml "vps:$DIR/"
           # Le jeton GitHub de ce job (valable le temps du job) sert au pull, puis on se déconnecte.
           printf '%s' "$GHCR_TOKEN" | ssh vps "docker login ghcr.io -u ${{ github.actor }} --password-stdin"
           ssh vps "set -e
@@ -78,5 +78,4 @@ jobs:
             export VBM_IMAGE='$IMAGE:$TAG'
             docker compose pull
             docker compose up -d --remove-orphans
-            docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
             docker image prune -f"

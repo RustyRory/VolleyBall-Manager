@@ -1,98 +1,106 @@
 # Déploiement sur le VPS
 
-L'appli tourne sur le VPS dans Docker, derrière Caddy qui gère le HTTPS
-(certificat Let's Encrypt automatique). Chaque CI verte sur `main` déclenche le
-workflow **Deploy** : il construit l'image, la pousse sur GitHub Container
-Registry (`ghcr.io/rustyrory/volleyball-manager`), puis se connecte en SSH au
-VPS pour lancer `docker compose pull && docker compose up -d`.
+L'appli tourne sur le VPS dans un conteneur Docker qui n'écoute qu'en local
+(`127.0.0.1:3001`). Le nginx déjà installé sur l'hôte (qui sert aussi qw-app)
+la publie sur son propre domaine, en HTTPS via certbot. Chaque CI verte sur
+`main` déclenche le workflow **Deploy** : il construit l'image, la pousse sur
+GitHub Container Registry (`ghcr.io/rustyrory/volleyball-manager`), puis se
+connecte en SSH au VPS pour lancer `docker compose pull && docker compose up -d`.
 
 ```
-navigateur ──HTTPS──▶ caddy (80/443) ──▶ web (Next.js, port 3000 interne)
+navigateur ──HTTPS──▶ nginx (hôte, 80/443) ──▶ conteneur web (127.0.0.1:3001)
+                              └──────────────▶ qw-app (inchangée)
 ```
 
-Fichiers concernés :
+| Fichier                                | Rôle                                                |
+| -------------------------------------- | --------------------------------------------------- |
+| `Dockerfile`                           | Image Next.js en mode `standalone` (Node 22 Alpine) |
+| `deploy/compose.yaml`                  | Service `web` lancé sur le VPS                      |
+| `deploy/env.example`                   | Modèle du fichier `.env` à créer sur le VPS         |
+| `deploy/nginx/volleyball-manager.conf` | Vhost nginx à installer une fois                    |
+| `.github/workflows/deploy.yml`         | Build, push sur GHCR et déploiement SSH             |
 
-| Fichier                        | Rôle                                                |
-| ------------------------------ | --------------------------------------------------- |
-| `Dockerfile`                   | Image Next.js en mode `standalone` (Node 22 Alpine) |
-| `deploy/compose.yaml`          | Services `web` et `caddy` lancés sur le VPS         |
-| `deploy/Caddyfile`             | Reverse proxy + HTTPS                               |
-| `deploy/env.example`           | Modèle du fichier `.env` à créer sur le VPS         |
-| `.github/workflows/deploy.yml` | Build, push sur GHCR et déploiement SSH             |
+Les étapes 1 à 6 ne se font qu'une fois. Aucune ne modifie la conf de qw-app :
+on ajoute un fichier de vhost séparé, et `nginx -t` vérifie tout avant chaque
+rechargement.
 
-Les étapes 1 à 5 ne se font qu'une fois.
+## 1. Regarder la conf nginx existante
 
-## 1. Vérifier que les ports 80 et 443 sont libres
-
-Une autre appli (qw-app) tourne déjà sur le VPS. Caddy a besoin des ports 80
-et 443 :
+Avant de toucher à quoi que ce soit :
 
 ```bash
-sudo ss -tlnp | grep -E ':(80|443)\b'
+ls -l /etc/nginx/sites-enabled/ /etc/nginx/conf.d/
+sudo nginx -T 2>/dev/null | grep -nE 'server_name|listen|proxy_pass|map \$http_upgrade'
+sudo ss -tlnp | grep -E '127.0.0.1:300[0-9]|:300[0-9]\b'
 ```
 
-- **Rien ne sort** : parfait, passe à l'étape suivante.
-- **qw-app (ou un autre service) les occupe** : le plus simple est de faire
-  passer qw-app derrière ce même Caddy. Publie qw-app sur un autre port (par
-  exemple `127.0.0.1:8080`), puis décommente et adapte le bloc prévu à la fin
-  de `deploy/Caddyfile` avec son propre sous-domaine. Les deux applis
-  partagent alors le même HTTPS sans se gêner.
+Points à vérifier :
 
-Ouvre aussi les ports dans le pare-feu si `ufw` est actif (et dans le
-pare-feu réseau OVH si tu l'as activé dans le manager) :
-
-```bash
-sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 443/udp
-```
+- **Un bloc `default_server`** ou un `server_name _;` qui attrape tout : pas
+  gênant, notre vhost a son propre `server_name`.
+- **Le port 3001** est-il libre ? Sinon, choisis-en un autre et reporte-le
+  dans `.env` (`VBM_PORT`) et dans le `proxy_pass` du vhost.
+- **`map $http_upgrade $connection_upgrade`** déjà défini ailleurs ? Alors
+  supprime ce bloc de notre vhost (sinon `nginx -t` signale un doublon).
 
 ## 2. Créer le domaine DuckDNS
 
-1. Sur <https://www.duckdns.org>, connecte-toi et crée un sous-domaine, par
-   exemple `volley-rusty` → `volley-rusty.duckdns.org`.
-2. Dans le champ **current ip**, mets l'IPv4 publique du VPS (`curl -4
-ifconfig.me` sur le VPS) et clique sur **update ip**.
-3. Vérifie depuis ta machine : `dig +short volley-rusty.duckdns.org` doit
-   renvoyer l'IP du VPS.
+1. Sur <https://www.duckdns.org>, crée un sous-domaine, par exemple
+   `volley-rusty` → `volley-rusty.duckdns.org`.
+2. Dans **current ip**, mets l'IPv4 publique du VPS (`curl -4 ifconfig.me`
+   sur le VPS) et clique sur **update ip**.
+3. Vérifie : `dig +short volley-rusty.duckdns.org` doit renvoyer l'IP du VPS.
 
 L'IP d'un VPS OVH est fixe : pas besoin de script de mise à jour DuckDNS.
 
-## 3. Préparer le VPS (Ubuntu 26.04)
-
-Docker et le plugin Compose doivent être installés (`docker compose version`
-doit répondre). Ensuite, crée un utilisateur dédié au déploiement :
+## 3. Préparer le dossier et l'utilisateur de déploiement
 
 ```bash
 sudo adduser --disabled-password --gecos '' deploy
 sudo usermod -aG docker deploy
 sudo install -d -o deploy -g deploy /opt/volleyball-manager
+echo 'VBM_PORT=3001' | sudo -u deploy tee /opt/volleyball-manager/.env
 ```
 
 > Être membre du groupe `docker` équivaut à des droits root sur la machine :
-> la clé SSH de cet utilisateur doit donc rester uniquement dans les secrets
-> GitHub.
+> la clé SSH de cet utilisateur doit rester uniquement dans les secrets GitHub.
 
-Crée le fichier `.env` du déploiement :
+## 4. Ajouter le vhost nginx et le certificat HTTPS
+
+Copie `deploy/nginx/volleyball-manager.conf` du dépôt dans
+`/etc/nginx/sites-available/volleyball-manager.conf`, remplace
+`volley-exemple.duckdns.org` par ton domaine, puis :
 
 ```bash
-sudo -u deploy tee /opt/volleyball-manager/.env >/dev/null <<'ENV'
-VBM_DOMAIN=volley-rusty.duckdns.org
-ACME_EMAIL=
-ENV
+sudo ln -s /etc/nginx/sites-available/volleyball-manager.conf /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
 ```
 
-`ACME_EMAIL` est facultatif (alertes d'expiration Let's Encrypt).
+Si `nginx -t` signale une erreur, rien n'est rechargé : qw-app continue de
+tourner. Corrige, ou supprime le lien pour revenir en arrière.
 
-## 4. Créer la clé SSH de déploiement
+Ensuite le certificat (certbot modifie uniquement notre vhost) :
 
-Sur **ta machine** (pas sur le VPS), génère une paire de clés réservée à
-GitHub Actions :
+```bash
+sudo apt install certbot python3-certbot-nginx   # si pas déjà installé
+sudo certbot --nginx -d volley-rusty.duckdns.org
+```
+
+Le renouvellement est automatique (timer systemd `certbot.timer`).
+
+Tant que le premier déploiement n'a pas eu lieu, le domaine répond **502** :
+c'est normal, le conteneur n'existe pas encore.
+
+## 5. Créer la clé SSH de déploiement
+
+Sur **ta machine** (pas sur le VPS) :
 
 ```bash
 ssh-keygen -t ed25519 -C "github-deploy-vbm" -f ~/.ssh/vbm_deploy -N ""
+cat ~/.ssh/vbm_deploy.pub
 ```
 
-Affiche la clé publique (`cat ~/.ssh/vbm_deploy.pub`), puis sur le VPS,
-avec ton compte habituel, ajoute-la à l'utilisateur `deploy` :
+Sur le VPS, ajoute cette clé publique à l'utilisateur `deploy` :
 
 ```bash
 sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
@@ -101,15 +109,16 @@ sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys
 sudo chmod 600 /home/deploy/.ssh/authorized_keys
 ```
 
-Teste : `ssh -i ~/.ssh/vbm_deploy deploy@vps-79a99952.vps.ovh.ca docker ps`.
+Teste depuis ta machine :
+`ssh -i ~/.ssh/vbm_deploy deploy@vps-79a99952.vps.ovh.ca docker ps`.
 
 Récupère l'empreinte du serveur pour le secret `DEPLOY_KNOWN_HOSTS` :
 
 ```bash
-ssh-keyscan -p 22 vps-79a99952.vps.ovh.ca
+ssh-keyscan vps-79a99952.vps.ovh.ca
 ```
 
-## 5. Renseigner les secrets GitHub
+## 6. Renseigner les secrets GitHub
 
 Dans le dépôt : **Settings → Environments → New environment** nommé
 `production`, puis **Add environment secret** pour chacun :
@@ -127,34 +136,29 @@ L'image est poussée sur GHCR avec le jeton automatique du workflow : aucun
 jeton à créer. Ce même jeton (valable le temps du job) sert au VPS pour
 télécharger l'image, puis il est déconnecté.
 
-## 6. Premier déploiement
+## 7. Premier déploiement
 
-Dans l'onglet **Actions**, ouvre le workflow **Deploy** et clique sur
+Une fois la PR fusionnée : onglet **Actions** → workflow **Deploy** →
 **Run workflow** (branche `main`). Ensuite, chaque merge sur `main` dont la CI
-passe redéploie automatiquement.
-
-Au premier lancement, Caddy obtient le certificat en quelques secondes. Ouvre
-`https://volley-rusty.duckdns.org`.
+passe redéploie automatiquement. Ouvre `https://volley-rusty.duckdns.org`.
 
 ## Exploitation
 
 Depuis `/opt/volleyball-manager` sur le VPS :
 
 ```bash
-docker compose ps                 # état des conteneurs
-docker compose logs -f web        # logs de l'appli
-docker compose logs -f caddy      # logs HTTPS / proxy
-docker compose restart web        # redémarrer l'appli
+docker compose ps             # état du conteneur
+docker compose logs -f web    # logs de l'appli
+docker compose restart web    # redémarrer l'appli
+curl -I http://127.0.0.1:3001 # tester l'appli sans passer par nginx
 ```
 
 **Revenir à une version précédente** : chaque image est aussi taguée avec le
-SHA du commit. Sur le VPS :
+SHA du commit.
 
 ```bash
 VBM_IMAGE=ghcr.io/rustyrory/volleyball-manager:<sha> docker compose up -d web
 ```
-
-ou relance le workflow **Deploy** depuis un ancien commit.
 
 **Tester l'image en local** :
 
