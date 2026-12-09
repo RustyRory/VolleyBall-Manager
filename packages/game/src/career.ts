@@ -1,5 +1,7 @@
-import { FEMALE_PROFILE, MALE_PROFILE } from '@vbm/engine';
-import type { MatchSetup, PlayProfile, Score, TeamSide } from '@vbm/engine';
+import { FEMALE_PROFILE, MALE_PROFILE, createRng, validateTactic } from '@vbm/engine';
+import type { MatchSetup, PlayProfile, Score, Tactic, Team, TeamSide } from '@vbm/engine';
+import { DEFAULT_TRAINING, trainWeek } from './squad';
+import type { TrainingPlan } from './squad';
 import { endSeason } from './promotion';
 import type { Move } from './promotion';
 import { level } from './pyramid';
@@ -34,11 +36,44 @@ export interface Career {
   history: SeasonSummary[];
   /** Mouvements de la dernière intersaison (pour le bilan affiché au joueur). */
   lastMoves: Move[];
+  /** Effectif du club, conservé d'un match à l'autre : il s'entraîne et se fatigue. */
+  team: Team;
+  training: TrainingPlan;
 }
 
 export function createCareer(id: string, world: World, clubId: string): Career {
   if (!world.clubs[clubId]) throw new Error(`Club inconnu : ${clubId}`);
-  return { id, clubId, world, season: createSeason(world), history: [], lastMoves: [] };
+  return {
+    id,
+    clubId,
+    world,
+    season: createSeason(world),
+    history: [],
+    lastMoves: [],
+    team: clubTeam(world, clubId),
+    training: DEFAULT_TRAINING,
+  };
+}
+
+/** Met à niveau une sauvegarde d'une version précédente (sans effectif propre). */
+export function upgradeCareer(career: Career): Career {
+  if (career.team && career.training) return career;
+  return {
+    ...career,
+    team: career.team ?? clubTeam(career.world, career.clubId),
+    training: career.training ?? DEFAULT_TRAINING,
+  };
+}
+
+/** Change la tactique du club. Lève une erreur si la composition est invalide. */
+export function setTactic(career: Career, tactic: Tactic): Career {
+  const team = { ...career.team, tactic };
+  validateTactic(team);
+  return { ...career, team };
+}
+
+export function setTraining(career: Career, training: TrainingPlan): Career {
+  return { ...career, training };
 }
 
 export const careerClub = (career: Career) => career.world.clubs[career.clubId]!;
@@ -81,9 +116,10 @@ export function nextMatch(career: Career): NextMatch | undefined {
 /** Préparation du match en direct : mêmes effectifs et même graine que la simulation. */
 export function matchSetup(career: Career, next: NextMatch): MatchSetup {
   const { world, season } = career;
+  const team = (id: string) => (id === career.clubId ? career.team : clubTeam(world, id));
   return {
-    home: clubTeam(world, next.fixture.home),
-    away: clubTeam(world, next.fixture.away),
+    home: team(next.fixture.home),
+    away: team(next.fixture.away),
     profile: profileOf(world),
     seed: hashSeed(world.seed, season.year, careerLeague(career).id, next.index),
   };
@@ -104,11 +140,30 @@ export function playMyMatch(career: Career, result: { sets: Score; setScores: Sc
   return advanceRound({ ...career, season: { ...career.season, fixtures } });
 }
 
-/** Joue la journée (le match du club compris, s'il n'a pas été joué en direct). */
+/**
+ * Joue la journée (le match du club compris, s'il n'a pas été joué en direct), puis la semaine
+ * d'entraînement du club.
+ */
 export function advanceRound(career: Career): Career {
   if (seasonOver(career.season)) return career;
-  const season = playRound(career.world, career.season, { detailed: detailedLeagues(career) });
-  return { ...career, season };
+  const round = career.season.round;
+  const season = playRound(career.world, career.season, {
+    detailed: detailedLeagues(career),
+    teams: { [career.clubId]: career.team },
+  });
+  const mine = (season.fixtures[careerLeague(career).id] ?? []).find(
+    (f) => f.round === round && (f.home === career.clubId || f.away === career.clubId),
+  );
+  const won = mine?.result
+    ? mine.home === career.clubId
+      ? mine.result.sets.home > mine.result.sets.away
+      : mine.result.sets.away > mine.result.sets.home
+    : undefined;
+  const { startingSix, libero } = career.team.tactic;
+  const played = new Set<string>(mine ? [...startingSix, ...(libero ? [libero] : [])] : []);
+  const rng = createRng(hashSeed(career.world.seed, season.year, round, 'semaine'));
+  const team = trainWeek(rng, career.team, { plan: career.training, played, won });
+  return { ...career, season, team };
 }
 
 /** Clôt la saison : bilan du club, montées et relégations, nouvelle saison. */

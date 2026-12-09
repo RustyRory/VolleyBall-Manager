@@ -136,6 +136,8 @@ export function clubTeam(world: World, clubId: string): Team {
 export interface PlayRoundOptions {
   /** Poules jouées point par point par le moteur. */
   detailed?: ReadonlySet<string>;
+  /** Effectifs à utiliser à la place de ceux générés (le club du joueur). */
+  teams?: Readonly<Record<string, Team>>;
 }
 
 /** Joue la prochaine journée dans toutes les poules. Retourne une nouvelle saison. */
@@ -153,9 +155,10 @@ export function playRound(world: World, season: Season, options: PlayRoundOption
       if (f.round !== season.round || f.result) return f;
       const seed = hashSeed(world.seed, season.year, leagueId, i);
       if (detailed) {
+        const team = (id: string) => options.teams?.[id] ?? clubTeam(world, id);
         const match = simulateMatch({
-          home: clubTeam(world, f.home),
-          away: clubTeam(world, f.away),
+          home: team(f.home),
+          away: team(f.away),
           profile,
           seed,
         });

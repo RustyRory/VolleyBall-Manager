@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import type { MatchSetup, MatchState, TeamSide } from '@vbm/engine';
+import type { MatchSetup, MatchState, Tactic, TeamSide } from '@vbm/engine';
 import {
   LEVELS,
   advanceRound,
@@ -16,11 +16,15 @@ import {
   nextMatch,
   playMyMatch,
   seasonOver,
+  setTactic,
+  setTraining,
   standings,
+  upgradeCareer,
 } from '@vbm/game';
-import type { Career, LevelId, World } from '@vbm/game';
+import type { Career, LevelId, TrainingPlan, World } from '@vbm/game';
 import { LiveMatchView } from '@/components/match/LiveMatchView';
 import { WorldSetupForm } from '@/components/world/WorldSetupForm';
+import { SquadTable, TacticEditor, TrainingPanel, tacticError } from './TeamPanels';
 import { deleteCareer, listSaves, loadCareer, saveCareer } from '@/lib/career/storage';
 import type { SaveSummary } from '@/lib/career/storage';
 
@@ -45,6 +49,14 @@ function Rank({ n }: { n: number }) {
   );
 }
 
+type Tab = 'club' | 'squad' | 'tactic' | 'training';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'club', label: 'Championnat' },
+  { id: 'squad', label: 'Effectif' },
+  { id: 'tactic', label: 'Tactique' },
+  { id: 'training', label: 'Entraînement' },
+];
+
 const card = 'flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800';
 
 /** Mode carrière : sauvegardes, création, écran du club et matchs. */
@@ -55,20 +67,23 @@ export function CareerScreen() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   /** Applique une étape de la carrière, puis la sauvegarde. */
+  const persist = (next: Career) => {
+    setCareer(next);
+    saveCareer(next, careerLabel(next)).then(
+      () => setSaveError(null),
+      () =>
+        setSaveError(
+          'La sauvegarde a échoué : la partie continue, mais elle n’est pas enregistrée.',
+        ),
+    );
+  };
+  /** Applique une étape longue (simulation) en laissant l'écran afficher l'attente. */
   const update = (step: (c: Career) => Career) => {
     if (!career) return;
     setBusy(true);
     window.setTimeout(() => {
-      const next = step(career);
-      setCareer(next);
+      persist(step(career));
       setBusy(false);
-      saveCareer(next, careerLabel(next)).then(
-        () => setSaveError(null),
-        () =>
-          setSaveError(
-            'La sauvegarde a échoué : la partie continue, mais elle n’est pas enregistrée.',
-          ),
-      );
     }, 20);
   };
 
@@ -79,7 +94,7 @@ export function CareerScreen() {
         onLoad={async (id) => {
           const loaded = await loadCareer(id);
           if (!loaded) return;
-          setCareer(loaded);
+          setCareer(upgradeCareer(loaded));
           setView({ kind: 'hub' });
         }}
       />
@@ -161,6 +176,17 @@ export function CareerScreen() {
         })
       }
       onFinishSeason={() => update(finishSeason)}
+      onTactic={(tactic) => {
+        let next: Career;
+        try {
+          next = setTactic(career, tactic);
+        } catch (error) {
+          return tacticError(error);
+        }
+        persist(next);
+        return undefined;
+      }}
+      onTraining={(plan) => persist(setTraining(career, plan))}
       onQuit={() => {
         setCareer(null);
         setView({ kind: 'menu' });
@@ -344,6 +370,8 @@ function Hub({
   onSimulate,
   onSimulateSeason,
   onFinishSeason,
+  onTactic,
+  onTraining,
   onQuit,
 }: {
   career: Career;
@@ -353,8 +381,11 @@ function Hub({
   onSimulate: () => void;
   onSimulateSeason: () => void;
   onFinishSeason: () => void;
+  onTactic: (tactic: Tactic) => string | undefined;
+  onTraining: (plan: TrainingPlan) => void;
   onQuit: () => void;
 }) {
+  const [tab, setTab] = useState<Tab>('club');
   const { world, season } = career;
   const club = careerClub(career);
   const league = careerLeague(career);
@@ -481,94 +512,125 @@ function Hub({
         {busy && <span className="text-sm text-zinc-500">Simulation de la journée…</span>}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-        <section className={`${card} overflow-x-auto`}>
-          <h2 className="font-medium">{league.name}</h2>
-          <table className="w-full text-sm tabular-nums">
-            <thead className="text-left text-xs text-zinc-500">
-              <tr>
-                <th className="py-1 pr-2 pl-1 font-normal">#</th>
-                <th className="pr-2 font-normal">Club</th>
-                <th className="px-1 font-normal">J</th>
-                <th className="px-1 font-normal">G</th>
-                <th className="px-1 font-normal">P</th>
-                <th className="px-1 font-normal">Sets</th>
-                <th className="px-1 font-semibold">Pts</th>
-              </tr>
-            </thead>
-            <tbody>
-              {table.map((row, i) => (
-                <tr
-                  key={row.club}
-                  className={`border-t border-zinc-100 dark:border-zinc-900 ${
-                    row.club === club.id ? 'bg-orange-50 font-medium dark:bg-orange-950' : ''
-                  } ${
-                    i === 0 && league.parent
-                      ? 'border-l-4 border-l-emerald-500'
-                      : league.level !== 'D2' && i >= table.length - relegated
-                        ? 'border-l-4 border-l-red-500'
-                        : 'border-l-4 border-l-transparent'
-                  }`}
-                >
-                  <td className="py-1 pr-2 pl-1">{i + 1}</td>
-                  <td className="pr-2">{name(row.club)}</td>
-                  <td className="px-1">{row.played}</td>
-                  <td className="px-1">{row.won}</td>
-                  <td className="px-1">{row.lost}</td>
-                  <td className="px-1">
-                    {row.setsFor}-{row.setsAgainst}
-                  </td>
-                  <td className="px-1 font-semibold">{row.points}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+      <nav
+        className="flex flex-wrap gap-1 border-b border-zinc-200 dark:border-zinc-800"
+        aria-label="Sections du club"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-current={tab === t.id ? 'page' : undefined}
+            onClick={() => setTab(t.id)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm ${
+              tab === t.id
+                ? 'border-orange-600 font-medium'
+                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
 
-        <section className={card}>
-          <h2 className="font-medium">Calendrier</h2>
-          <ol className="flex flex-col gap-1 text-sm">
-            {myFixtures.map((f) => {
-              const home = f.home === club.id;
-              const won =
-                f.result &&
-                (home
-                  ? f.result.sets.home > f.result.sets.away
-                  : f.result.sets.away > f.result.sets.home);
-              return (
-                <li
-                  key={`${f.round}-${f.home}`}
-                  className={`flex gap-2 ${f.round === season.round ? 'font-semibold' : ''}`}
-                >
-                  <span className="w-8 shrink-0 text-zinc-500 tabular-nums">J{f.round}</span>
-                  <span className="w-4 shrink-0 text-zinc-500">{home ? 'D' : 'E'}</span>
-                  <span className="flex-1 truncate">{name(home ? f.away : f.home)}</span>
-                  {f.result && (
-                    <span className={`tabular-nums ${won ? 'text-emerald-600' : 'text-red-600'}`}>
-                      {home
-                        ? `${f.result.sets.home}-${f.result.sets.away}`
-                        : `${f.result.sets.away}-${f.result.sets.home}`}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      </div>
+      {tab === 'squad' && <SquadTable team={career.team} />}
+      {tab === 'tactic' && <TacticEditor team={career.team} onSave={onTactic} />}
+      {tab === 'training' && <TrainingPanel plan={career.training} onChange={onTraining} />}
 
-      {career.history.length > 0 && (
-        <section className={card}>
-          <h2 className="font-medium">Palmarès</h2>
-          <ul className="flex flex-col gap-1 text-sm">
-            {career.history.map((h) => (
-              <li key={h.year}>
-                {h.year}-{h.year + 1} : {h.leagueName}, <Rank n={h.position} />/{h.teams}
-                {h.outcome === 'up' ? ' · montée' : h.outcome === 'down' ? ' · relégation' : ''}
-              </li>
-            ))}
-          </ul>
-        </section>
+      {tab === 'club' && (
+        <>
+          <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+            <section className={`${card} overflow-x-auto`}>
+              <h2 className="font-medium">{league.name}</h2>
+              <table className="w-full text-sm tabular-nums">
+                <thead className="text-left text-xs text-zinc-500">
+                  <tr>
+                    <th className="py-1 pr-2 pl-1 font-normal">#</th>
+                    <th className="pr-2 font-normal">Club</th>
+                    <th className="px-1 font-normal">J</th>
+                    <th className="px-1 font-normal">G</th>
+                    <th className="px-1 font-normal">P</th>
+                    <th className="px-1 font-normal">Sets</th>
+                    <th className="px-1 font-semibold">Pts</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {table.map((row, i) => (
+                    <tr
+                      key={row.club}
+                      className={`border-t border-zinc-100 dark:border-zinc-900 ${
+                        row.club === club.id ? 'bg-orange-50 font-medium dark:bg-orange-950' : ''
+                      } ${
+                        i === 0 && league.parent
+                          ? 'border-l-4 border-l-emerald-500'
+                          : league.level !== 'D2' && i >= table.length - relegated
+                            ? 'border-l-4 border-l-red-500'
+                            : 'border-l-4 border-l-transparent'
+                      }`}
+                    >
+                      <td className="py-1 pr-2 pl-1">{i + 1}</td>
+                      <td className="pr-2">{name(row.club)}</td>
+                      <td className="px-1">{row.played}</td>
+                      <td className="px-1">{row.won}</td>
+                      <td className="px-1">{row.lost}</td>
+                      <td className="px-1">
+                        {row.setsFor}-{row.setsAgainst}
+                      </td>
+                      <td className="px-1 font-semibold">{row.points}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+
+            <section className={card}>
+              <h2 className="font-medium">Calendrier</h2>
+              <ol className="flex flex-col gap-1 text-sm">
+                {myFixtures.map((f) => {
+                  const home = f.home === club.id;
+                  const won =
+                    f.result &&
+                    (home
+                      ? f.result.sets.home > f.result.sets.away
+                      : f.result.sets.away > f.result.sets.home);
+                  return (
+                    <li
+                      key={`${f.round}-${f.home}`}
+                      className={`flex gap-2 ${f.round === season.round ? 'font-semibold' : ''}`}
+                    >
+                      <span className="w-8 shrink-0 text-zinc-500 tabular-nums">J{f.round}</span>
+                      <span className="w-4 shrink-0 text-zinc-500">{home ? 'D' : 'E'}</span>
+                      <span className="flex-1 truncate">{name(home ? f.away : f.home)}</span>
+                      {f.result && (
+                        <span
+                          className={`tabular-nums ${won ? 'text-emerald-600' : 'text-red-600'}`}
+                        >
+                          {home
+                            ? `${f.result.sets.home}-${f.result.sets.away}`
+                            : `${f.result.sets.away}-${f.result.sets.home}`}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          </div>
+
+          {career.history.length > 0 && (
+            <section className={card}>
+              <h2 className="font-medium">Palmarès</h2>
+              <ul className="flex flex-col gap-1 text-sm">
+                {career.history.map((h) => (
+                  <li key={h.year}>
+                    {h.year}-{h.year + 1} : {h.leagueName}, <Rank n={h.position} />/{h.teams}
+                    {h.outcome === 'up' ? ' · montée' : h.outcome === 'down' ? ' · relégation' : ''}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
     </div>
   );
