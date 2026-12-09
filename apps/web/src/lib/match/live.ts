@@ -1,0 +1,89 @@
+import { MatchRuleError, callTimeout, createMatch, makeSubstitution, playPoint } from '@vbm/engine';
+import type { MatchSetup, MatchState, TeamSide } from '@vbm/engine';
+
+/**
+ * Match en direct côté interface : un réducteur pur autour du moteur.
+ *
+ * Le moteur modifie l'état qu'on lui passe ; ici chaque action travaille sur une copie, ce qui
+ * garde le réducteur pur (React peut le rejouer) et laisse l'état précédent intact.
+ * L'équipe du joueur est toujours `home`, l'adversaire `away` est dirigé par une IA simple.
+ */
+
+export const PLAYER_SIDE: TeamSide = 'home';
+export const AI_SIDE: TeamSide = 'away';
+
+export interface LiveMatch {
+  match: MatchState;
+  /** Dernière décision refusée par le règlement, affichée à l'écran. */
+  error: string | undefined;
+}
+
+export type LiveAction =
+  | { type: 'point' }
+  | { type: 'finish' }
+  | { type: 'timeout' }
+  | { type: 'substitution'; out: string; in: string }
+  | { type: 'dismissError' };
+
+export function startLive(setup: MatchSetup): LiveMatch {
+  return { match: createMatch(setup), error: undefined };
+}
+
+export function liveReducer(live: LiveMatch, action: LiveAction): LiveMatch {
+  if (action.type === 'dismissError') return { ...live, error: undefined };
+  if (live.match.winner) return live;
+  const match = structuredClone(live.match);
+  try {
+    switch (action.type) {
+      case 'point':
+        playPoint(match);
+        aiDecisions(match);
+        break;
+      case 'finish':
+        while (!match.winner) {
+          playPoint(match);
+          aiDecisions(match);
+        }
+        break;
+      case 'timeout':
+        callTimeout(match, PLAYER_SIDE);
+        break;
+      case 'substitution':
+        makeSubstitution(match, PLAYER_SIDE, action.out, action.in);
+        break;
+    }
+  } catch (error) {
+    if (error instanceof MatchRuleError) return { ...live, error: error.message };
+    throw error;
+  }
+  return { match, error: undefined };
+}
+
+/** Série de points consécutifs encaissés par une équipe dans le set en cours. */
+export function pointsConcededInARow(match: MatchState, side: TeamSide): number {
+  let run = 0;
+  for (let i = match.events.length - 1; i >= 0; i -= 1) {
+    const e = match.events[i];
+    if (!e) break;
+    if (e.type === 'setStart' || e.type === 'timeout') break;
+    if (e.type !== 'point') continue;
+    if (e.winner === side) break;
+    run += 1;
+  }
+  return run;
+}
+
+/**
+ * IA de l'adversaire : un temps mort pour casser une série de 3 points encaissés,
+ * ou à partir de 20 points quand elle est menée. Les remplacements viendront avec la tactique.
+ */
+export function aiDecisions(match: MatchState): void {
+  if (match.winner) return;
+  const team = match.teams[AI_SIDE];
+  if (team.timeoutsUsed >= match.rules.timeoutsPerSet) return;
+  const own = match.score[AI_SIDE];
+  const opponent = match.score[PLAYER_SIDE];
+  const run = pointsConcededInARow(match, AI_SIDE);
+  const lateAndBehind = Math.max(own, opponent) >= 20 && opponent - own >= 2 && run >= 2;
+  if (run >= 3 || lateAndBehind) callTimeout(match, AI_SIDE);
+}
