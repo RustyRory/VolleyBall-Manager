@@ -1,6 +1,5 @@
 import { overallRating } from '@vbm/engine';
 import type { Player, Rng, Role, Team } from '@vbm/engine';
-import type { TrainingPlan } from './squad';
 import { clamp } from './world';
 
 /**
@@ -27,15 +26,16 @@ export const INJURY_KINDS: readonly InjuryKind[] = [
   { label: 'Rupture des ligaments croisés', min: 20, max: 30, weight: 1 },
 ];
 
-const TRAINING_RISK = { light: 0.5, normal: 1, intense: 1.8 } as const;
-/** Risque hebdomadaire de base, à l'entraînement normal et en match. */
+/** Risque hebdomadaire de base : une semaine normale d'entraînement, et un match. */
 export const TRAINING_INJURY_RATE = 0.004;
 export const MATCH_INJURY_RATE = 0.012;
 
-/** Probabilité qu'un joueur valide se blesse cette semaine. */
-export function injuryChance(player: Player, plan: TrainingPlan, played: boolean): number {
-  const training = plan.focus === 'rest' ? 0 : TRAINING_INJURY_RATE * TRAINING_RISK[plan.intensity];
-  const base = training + (played ? MATCH_INJURY_RATE : 0);
+/**
+ * Probabilité qu'un joueur valide se blesse cette semaine. `trainingRisk` mesure la semaine
+ * d'entraînement (1 = deux séances normales, 0 = dispensé ou au repos, voir `trainingRisk`).
+ */
+export function injuryChance(player: Player, trainingRisk: number, played: boolean): number {
+  const base = TRAINING_INJURY_RATE * trainingRisk + (played ? MATCH_INJURY_RATE : 0);
   const fatigue = 1 + (player.condition?.fatigue ?? 0) / 60;
   const age = (player.age ?? 25) >= 30 ? 1.3 : 1;
   const stamina = clamp(1.2 - player.attributes.stamina / 50, 0.8, 1.2);
@@ -77,7 +77,10 @@ export interface WeekReport {
 export function injuryWeek(
   rng: Rng,
   team: Team,
-  { plan, played }: { plan: TrainingPlan; played: ReadonlySet<string> },
+  {
+    trainingRisk,
+    played,
+  }: { trainingRisk: (player: Player) => number; played: ReadonlySet<string> },
 ): { team: Team; injured: InjuryNews[]; recovered: { id: string; name: string }[] } {
   const injured: InjuryNews[] = [];
   const recovered: { id: string; name: string }[] = [];
@@ -90,7 +93,7 @@ export function injuryWeek(
       void _healed;
       return rest;
     }
-    if (rng.next() >= injuryChance(p, plan, played.has(p.id))) return p;
+    if (rng.next() >= injuryChance(p, trainingRisk(p), played.has(p.id))) return p;
     const injury = drawInjury(rng);
     injured.push({ id: p.id, name: p.name, ...injury });
     return { ...p, injury };

@@ -170,3 +170,20 @@ describe('consignes et temps morts en cours de match', () => {
     expect(home.players[0]!.condition).toBeUndefined();
   });
 });
+
+describe('fatigue en match', () => {
+  it('use les joueurs sur le terrain, pas le banc', () => {
+    const [h, a] = makeTeams(31);
+    const state = createMatch({ home: h, away: a, profile: MALE_PROFILE, seed: 31 });
+    const starter = state.teams.home.slots[0]!;
+    const bench = h.players.find(
+      (p) => !h.tactic.startingSix.includes(p.id) && p.id !== h.tactic.libero,
+    )!;
+    while (state.set === 1) playPoint(state);
+    const f = (id: string) => state.home.players.find((p) => p.id === id)!.condition?.fatigue ?? 0;
+    expect(f(starter)).toBeGreaterThan(3);
+    expect(f(starter)).toBeLessThan(20);
+    expect(f(bench.id)).toBe(0);
+    expect(h.players.find((p) => p.id === starter)!.condition).toBeUndefined();
+  });
+});

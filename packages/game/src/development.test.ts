@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { advanceRound, careerClub, createCareer, finishSeason, upgradeCareer } from './career';
 import type { Career } from './career';
 import { offseason, retirementChance, withBios } from './development';
-import { growthFactor, trainWeek } from './squad';
+import { trainDay } from './schedule';
+import { growthFactor } from './squad';
 import { seasonOver } from './season';
 import { generateWorld } from './world';
 
@@ -37,16 +38,17 @@ describe('âge et potentiel', () => {
     expect(growthFactor(young)).toBeGreaterThan(growthFactor(old) * 3);
     expect(growthFactor(capped)).toBeLessThan(0.1);
 
-    const plan = {
-      plan: { focus: 'attack', intensity: 'normal' } as const,
-      played: new Set<string>(),
-      won: undefined,
+    const day = {
+      session: { kind: 'technical', focus: 'attack', intensity: 'normal' } as const,
+      excused: new Set<string>(),
+      talk: 'none' as const,
+      weekStart: false,
     };
     let a = withAge(base, 19);
     let b = withAge(base, 33);
-    for (let w = 0; w < 20; w += 1) {
-      a = trainWeek(createRng(w), a, plan);
-      b = trainWeek(createRng(w), b, plan);
+    for (let w = 0; w < 40; w += 1) {
+      a = trainDay(createRng(w), a, day);
+      b = trainDay(createRng(w), b, day);
     }
     expect(mean(a.players)).toBeGreaterThan(mean(b.players));
   });

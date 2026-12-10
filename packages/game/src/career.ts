@@ -10,8 +10,9 @@ import { offseason, squadRating, withBios } from './development';
 import type { PlayerChange } from './development';
 import { healWeeks, injuryWeek, repairLineup } from './injuries';
 import type { WeekReport } from './injuries';
-import { DEFAULT_TRAINING, trainWeek } from './squad';
-import type { TrainingPlan } from './squad';
+import { DEFAULT_SCHEDULE, MATCH_DAY, trainDay, trainingRisk, weekend } from './schedule';
+import type { Session, WeekSchedule } from './schedule';
+import type { TechnicalFocus } from './squad';
 import { endSeason } from './promotion';
 import type { Move } from './promotion';
 import { level } from './pyramid';
@@ -53,7 +54,12 @@ export interface Career {
   lastMoves: Move[];
   /** Effectif du club, conservé d'un match à l'autre : il s'entraîne et se fatigue. */
   team: Team;
-  training: TrainingPlan;
+  /** Semaine type : séances du lundi au vendredi et discours d'entraînement. */
+  schedule: WeekSchedule;
+  /** Joueurs dispensés d'entraînement, jusqu'à nouvel ordre. */
+  excused: string[];
+  /** Jour de la semaine en cours (0 = lundi, 5 = samedi, jour de match). */
+  day: number;
   /**
    * Écart entre la note du club (échelle de génération) et celle de son effectif : la note du
    * club suit l'effectif d'une saison à l'autre.
@@ -74,7 +80,9 @@ export function createCareer(id: string, world: World, clubId: string): Career {
     history: [],
     lastMoves: [],
     team,
-    training: DEFAULT_TRAINING,
+    schedule: DEFAULT_SCHEDULE,
+    excused: [],
+    day: 0,
     ratingGap: world.clubs[clubId]!.rating - squadRating(team),
   };
 }
@@ -85,9 +93,25 @@ export function upgradeCareer(career: Career): Career {
   return {
     ...career,
     team,
-    training: career.training ?? DEFAULT_TRAINING,
+    schedule: career.schedule ?? scheduleFromLegacy(career),
+    excused: career.excused ?? [],
+    day: career.day ?? 0,
     ratingGap: career.ratingGap ?? careerClub(career).rating - squadRating(team),
   };
+}
+
+/** Anciennes sauvegardes : un thème unique devient deux séances par semaine. */
+function scheduleFromLegacy(career: Career): WeekSchedule {
+  const legacy = (career as { training?: { focus: string; intensity: string } }).training;
+  if (!legacy) return DEFAULT_SCHEDULE;
+  const intensity = legacy.intensity as Session['intensity'];
+  const session: Session | null =
+    legacy.focus === 'rest'
+      ? { kind: 'recovery', intensity: 'light' }
+      : legacy.focus === 'physical'
+        ? { kind: 'physical', intensity }
+        : { kind: 'technical', focus: legacy.focus as TechnicalFocus, intensity };
+  return { sessions: [null, session, null, session, null], talk: 'none' };
 }
 
 /** Change la tactique du club. Lève une erreur si la composition est invalide. */
@@ -103,8 +127,15 @@ export function setTactic(career: Career, tactic: Tactic): Career {
   return { ...career, team };
 }
 
-export function setTraining(career: Career, training: TrainingPlan): Career {
-  return { ...career, training };
+export function setSchedule(career: Career, schedule: WeekSchedule): Career {
+  if (schedule.sessions.length !== MATCH_DAY) throw new Error('Une semaine compte cinq jours');
+  return { ...career, schedule };
+}
+
+/** Dispense un joueur d'entraînement, ou le fait revenir. */
+export function setExcused(career: Career, playerId: string, excused: boolean): Career {
+  const others = career.excused.filter((id) => id !== playerId);
+  return { ...career, excused: excused ? [...others, playerId] : others };
 }
 
 export const careerClub = (career: Career) => career.world.clubs[career.clubId]!;
@@ -157,7 +188,9 @@ export function matchSetup(career: Career, next: NextMatch): MatchSetup {
 }
 
 /** Enregistre le résultat du match joué par le joueur, puis joue le reste de la journée. */
-export function playMyMatch(career: Career, result: { sets: Score; setScores: Score[] }): Career {
+export function playMyMatch(current: Career, result: { sets: Score; setScores: Score[] }): Career {
+  // Le match se joue le samedi : les séances restantes de la semaine passent d'abord.
+  const career = advanceToMatchDay(current);
   const next = nextMatch(career);
   if (!next) return advanceRound(career);
   const leagueId = careerLeague(career).id;
@@ -171,11 +204,34 @@ export function playMyMatch(career: Career, result: { sets: Score; setScores: Sc
   return advanceRound({ ...career, season: { ...career.season, fixtures } });
 }
 
-/**
- * Joue la journée (le match du club compris, s'il n'a pas été joué en direct), puis la semaine
- * d'entraînement du club.
- */
+/** Avance d'un jour : séance du jour, ou, le samedi, la journée de championnat. */
+export function advanceDay(career: Career): Career {
+  if (seasonOver(career.season)) return career;
+  if (career.day >= MATCH_DAY) return playMatchDay(career);
+  const { season } = career;
+  const rng = createRng(hashSeed(career.world.seed, season.year, season.round, 'jour', career.day));
+  const team = trainDay(rng, career.team, {
+    session: career.schedule.sessions[career.day] ?? null,
+    excused: new Set(career.excused),
+    talk: career.schedule.talk,
+    weekStart: career.day === 0,
+  });
+  return { ...career, team, day: career.day + 1 };
+}
+
+/** Avance jusqu'au samedi, en suivant les séances prévues. */
+export function advanceToMatchDay(career: Career): Career {
+  let c = career;
+  while (c.day < MATCH_DAY && !seasonOver(c.season)) c = advanceDay(c);
+  return c;
+}
+
+/** Joue la journée (le match du club compris, s'il n'a pas été joué en direct), puis le week-end. */
 export function advanceRound(career: Career): Career {
+  return playMatchDay(advanceToMatchDay(career));
+}
+
+function playMatchDay(career: Career): Career {
   if (seasonOver(career.season)) return career;
   const round = career.season.round;
   const season = playRound(career.world, career.season, {
@@ -192,12 +248,16 @@ export function advanceRound(career: Career): Career {
     : undefined;
   const { startingSix, libero } = career.team.tactic;
   const played = new Set<string>(mine ? [...startingSix, ...(libero ? [libero] : [])] : []);
-  const rng = createRng(hashSeed(career.world.seed, season.year, round, 'semaine'));
-  const trained = trainWeek(rng, career.team, { plan: career.training, played, won });
+  const rested = weekend(
+    createRng(hashSeed(career.world.seed, season.year, round, 'semaine')),
+    career.team,
+    { played, won },
+  );
+  const excused = new Set(career.excused);
   const medical = injuryWeek(
     createRng(hashSeed(career.world.seed, season.year, round, 'blessures')),
-    trained,
-    { plan: career.training, played },
+    rested,
+    { trainingRisk: (p) => trainingRisk(career.schedule, excused.has(p.id)), played },
   );
   const { team, replaced } = repairLineup(medical.team);
   const lastWeek: WeekReport = {
@@ -205,7 +265,7 @@ export function advanceRound(career: Career): Career {
     recovered: medical.recovered,
     replaced,
   };
-  return { ...career, season, team, lastWeek };
+  return { ...career, season, team, lastWeek, day: 0 };
 }
 
 /** Clôt la saison : bilan du club, montées et relégations, nouvelle saison. */
@@ -250,6 +310,7 @@ export function finishSeason(career: Career): Career {
     // L'intersaison dure environ trois mois : les blessures courtes sont guéries.
     team: repairLineup(healWeeks(summer.team, 12)).team,
     lastWeek: { injured: [], recovered: [], replaced: [] },
+    day: 0,
     season: createSeason(world),
     history: [...career.history, summary],
     lastMoves: end.moves,

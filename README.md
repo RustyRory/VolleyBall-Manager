@@ -156,11 +156,28 @@ clubs restent générés à la volée depuis la graine.
   service, réception à 2, 3 ou 4, tempo, répartition des attaques. `setTactic` refuse une
   composition illégale ; l'écran signale aussi ce qui est légal mais pénalisant (pas de passeur...).
   « Composition automatique » (`autoLineup`) prend le meilleur joueur à chaque poste.
-- **Entraînement** : un thème (service, réception, passe, attaque, contre, défense, physique ou
-  repos) et une intensité, appliqués après chaque journée par `trainWeek` (`packages/game/src/squad.ts`).
-  La progression ralentit près du maximum et avec la fatigue ; l'intensité fatigue, les matchs
-  aussi, et la condition pèse sur les matchs via le moteur. Les anciennes sauvegardes sont mises à
-  niveau au chargement (`upgradeCareer`).
+- **Entraînement** : voir « Calendrier et semaine d'entraînement » ci-dessous. Les anciennes
+  sauvegardes sont mises à niveau au chargement (`upgradeCareer`).
+
+### Calendrier et semaine d'entraînement
+
+La saison a de vraies dates (premier match le dernier samedi de septembre) et avance jour par
+jour : séances du lundi au vendredi, match le samedi, repos le dimanche
+(`packages/game/src/schedule.ts`). « Jour suivant » joue la séance du jour, « Aller au samedi »
+enchaîne la semaine ; le match se joue le samedi, après les séances.
+
+- **Semaine type**, du lundi au vendredi : repos, technique (service, réception, passe, attaque,
+  contre, défense, ou « par poste » : chacun travaille son poste), physique, vidéo (lecture du jeu
+  et décisions, un peu de forme, sans fatigue) ou récupération, avec une intensité. Plus de
+  séances font progresser plus vite, mais fatiguent et exposent aux blessures (`trainingRisk`).
+- **Discours d'entraînement** en début de semaine : encourager (moral) ou exiger plus (+15 % de
+  progression, un peu de moral en moins).
+- **Dispenses** : un joueur dispensé ne s'entraîne pas, récupère et ne risque pas de se blesser à
+  l'entraînement ; il reste disponible pour le match.
+- La progression ralentit près du maximum, du potentiel et avec la fatigue ; la fatigue retombe
+  chaque jour (`DAILY_RECOVERY`).
+- **Fatigue en match** (moteur) : chaque échange use les joueurs sur le terrain, plus quand il
+  est long, moins avec de l'endurance ; le banc récupère. Les remplacements servent aussi à ça.
 
 ### Avant-match et match en direct
 
