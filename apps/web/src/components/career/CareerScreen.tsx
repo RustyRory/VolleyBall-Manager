@@ -24,7 +24,7 @@ import {
 import type { Career, LevelId, SeasonSummary, TrainingPlan, World } from '@vbm/game';
 import { LiveMatchView } from '@/components/match/LiveMatchView';
 import { WorldSetupForm } from '@/components/world/WorldSetupForm';
-import { SquadTable, TacticEditor, TrainingPanel, tacticError } from './TeamPanels';
+import { MedicalReport, SquadTable, TacticEditor, TrainingPanel, tacticError } from './TeamPanels';
 import { deleteCareer, listSaves, loadCareer, saveCareer } from '@/lib/career/storage';
 import type { SaveSummary } from '@/lib/career/storage';
 
@@ -556,6 +556,8 @@ function Hub({
         )}
         {busy && <span className="text-sm text-zinc-500">Simulation de la journée…</span>}
       </section>
+
+      <MedicalReport team={career.team} week={career.lastWeek} />
 
       <nav
         className="flex flex-wrap gap-1 border-b border-zinc-200 dark:border-zinc-800"

@@ -16,7 +16,7 @@ export { callTimeout, createMatch, makeSubstitution, playPoint, simulateMatch } 
 export type { MatchResult, MatchSetup, MatchState, Score } from './match';
 export { matchMetrics, playerStats } from './stats';
 export type { MatchMetrics, PlayerMatchStats } from './stats';
-export { generatePlayer, generateTeam } from './generate';
+export { STANDARD_SQUAD, generatePlayer, generateTeam, heightOffset, squadRoles } from './generate';
 export type { PlayerSpec, TeamSpec } from './generate';
 export { calibrate } from './calibrate';
 export type { CalibrationOptions, CalibrationReport } from './calibrate';

@@ -20,7 +20,7 @@ import {
   autoLineup,
   teamRating,
 } from '@vbm/game';
-import type { TrainingFocus, TrainingIntensity, TrainingPlan } from '@vbm/game';
+import type { TrainingFocus, TrainingIntensity, TrainingPlan, WeekReport } from '@vbm/game';
 import { ROLE_LABEL, ROLE_SHORT } from '@/components/match/labels';
 
 const card = 'flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800';
@@ -71,6 +71,45 @@ function Potential({ player, role }: { player: Player; role: Role }) {
   );
 }
 
+/** Nouvelles de la semaine : blessures, retours, changements de composition, infirmerie. */
+export function MedicalReport({ team, week }: { team: Team; week: WeekReport | undefined }) {
+  const name = (id: string) => team.players.find((p) => p.id === id)?.name ?? id;
+  const injured = team.players.filter((p) => p.injury);
+  const news = [
+    ...(week?.injured ?? []).map(
+      (i) =>
+        `${i.name} s’est blessé : ${i.label.toLowerCase()}, ${i.weeks} semaine${i.weeks > 1 ? 's' : ''} d’absence.`,
+    ),
+    ...(week?.recovered ?? []).map((r) => `${r.name} est de retour.`),
+    ...(week?.replaced ?? []).map(
+      (r) =>
+        `${name(r.in)} remplace ${name(r.out)} dans la composition (${ROLE_LABEL[r.role].toLowerCase()}).`,
+    ),
+  ];
+  if (!news.length && !injured.length) return null;
+  return (
+    <section className={`${card} border-amber-300 dark:border-amber-800`}>
+      <h2 className="font-medium">Infirmerie</h2>
+      {news.length > 0 && (
+        <ul className="list-inside list-disc text-sm">
+          {news.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
+      {injured.length > 0 && (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Indisponibles :{' '}
+          {injured
+            .map((p) => `${p.name} (${p.injury!.label.toLowerCase()}, ${p.injury!.weeks} sem.)`)
+            .join(', ')}
+          .
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function SquadTable({ team }: { team: Team }) {
   const { startingSix, libero, roles = {} } = team.tactic;
   const lineup = new Set([...startingSix, ...(libero ? [libero] : [])]);
@@ -115,14 +154,34 @@ export function SquadTable({ team }: { team: Team }) {
               >
                 <td className="py-1 pr-2">
                   {p.name}
+                  {p.injury && (
+                    <span
+                      className="ml-1 rounded bg-red-100 px-1 text-xs text-red-700 dark:bg-red-950 dark:text-red-300"
+                      title={`${p.injury.label}, encore ${p.injury.weeks} semaine${p.injury.weeks > 1 ? 's' : ''}`}
+                    >
+                      blessé · {p.injury.weeks} sem.
+                    </span>
+                  )}
                   {lineup.has(p.id) && (
                     <span className="ml-1 text-xs text-orange-600" title="Dans la composition">
                       ●
                     </span>
                   )}
                 </td>
-                <td className="px-1" title={ROLE_LABEL[role]}>
+                <td
+                  className="px-1"
+                  title={[
+                    ROLE_LABEL[role],
+                    ...(p.secondaryRoles ?? []).map((r) => ROLE_LABEL[r]),
+                  ].join(', dépanne en ')}
+                >
                   {ROLE_SHORT[role]}
+                  {p.secondaryRoles?.length ? (
+                    <span className="text-xs text-zinc-500">
+                      {' '}
+                      / {p.secondaryRoles.map((r) => ROLE_SHORT[r]).join(', ')}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-1">{overallRating(p, role).toFixed(1)}</td>
                 <td className="px-1">{p.age ?? '–'}</td>
@@ -187,7 +246,8 @@ export function TacticEditor({
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const roles = tactic.roles ?? {};
   const player = (id: string): Player | undefined => team.players.find((p) => p.id === id);
-  const label = (p: Player) => `${p.name} (${ROLE_SHORT[p.role]}, ${overallRating(p).toFixed(1)})`;
+  const label = (p: Player) =>
+    `${p.name} (${ROLE_SHORT[p.role]}, ${overallRating(p).toFixed(1)})${p.injury ? ' · blessé' : ''}`;
   const set = (patch: Partial<Tactic>) => {
     setTactic((t) => ({ ...t, ...patch }));
     setMessage(null);

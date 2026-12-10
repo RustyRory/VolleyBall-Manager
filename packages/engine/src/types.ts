@@ -62,6 +62,14 @@ export interface Player {
   age?: number;
   /** Note globale que le joueur peut atteindre à son poste (mode carrière). */
   potential?: number;
+  /** Blessure en cours (mode carrière) : le joueur ne s'entraîne pas et ne joue pas. */
+  injury?: Injury;
+}
+
+export interface Injury {
+  label: string;
+  /** Semaines d'indisponibilité restantes. */
+  weeks: number;
 }
 
 /** Positions officielles sur le terrain : 1 = serveur (arrière droit), 2-3-4 à l'avant. */

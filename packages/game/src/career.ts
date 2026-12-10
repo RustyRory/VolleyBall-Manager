@@ -1,7 +1,15 @@
-import { FEMALE_PROFILE, MALE_PROFILE, createRng, validateTactic } from '@vbm/engine';
+import {
+  FEMALE_PROFILE,
+  MALE_PROFILE,
+  MatchRuleError,
+  createRng,
+  validateTactic,
+} from '@vbm/engine';
 import type { MatchSetup, PlayProfile, Score, Tactic, Team, TeamSide } from '@vbm/engine';
 import { offseason, squadRating, withBios } from './development';
 import type { PlayerChange } from './development';
+import { healWeeks, injuryWeek, repairLineup } from './injuries';
+import type { WeekReport } from './injuries';
 import { DEFAULT_TRAINING, trainWeek } from './squad';
 import type { TrainingPlan } from './squad';
 import { endSeason } from './promotion';
@@ -51,6 +59,8 @@ export interface Career {
    * club suit l'effectif d'une saison à l'autre.
    */
   ratingGap: number;
+  /** Nouvelles de la dernière semaine : blessures, retours, changements de composition. */
+  lastWeek?: WeekReport;
 }
 
 export function createCareer(id: string, world: World, clubId: string): Career {
@@ -84,6 +94,12 @@ export function upgradeCareer(career: Career): Career {
 export function setTactic(career: Career, tactic: Tactic): Career {
   const team = { ...career.team, tactic };
   validateTactic(team);
+  for (const id of [...tactic.startingSix, ...(tactic.libero ? [tactic.libero] : [])]) {
+    const player = team.players.find((p) => p.id === id);
+    if (player?.injury) {
+      throw new MatchRuleError(`${player.name} est blessé (${player.injury.label.toLowerCase()})`);
+    }
+  }
   return { ...career, team };
 }
 
@@ -177,8 +193,19 @@ export function advanceRound(career: Career): Career {
   const { startingSix, libero } = career.team.tactic;
   const played = new Set<string>(mine ? [...startingSix, ...(libero ? [libero] : [])] : []);
   const rng = createRng(hashSeed(career.world.seed, season.year, round, 'semaine'));
-  const team = trainWeek(rng, career.team, { plan: career.training, played, won });
-  return { ...career, season, team };
+  const trained = trainWeek(rng, career.team, { plan: career.training, played, won });
+  const medical = injuryWeek(
+    createRng(hashSeed(career.world.seed, season.year, round, 'blessures')),
+    trained,
+    { plan: career.training, played },
+  );
+  const { team, replaced } = repairLineup(medical.team);
+  const lastWeek: WeekReport = {
+    injured: medical.injured,
+    recovered: medical.recovered,
+    replaced,
+  };
+  return { ...career, season, team, lastWeek };
 }
 
 /** Clôt la saison : bilan du club, montées et relégations, nouvelle saison. */
@@ -220,7 +247,9 @@ export function finishSeason(career: Career): Career {
   return {
     ...career,
     world,
-    team: summer.team,
+    // L'intersaison dure environ trois mois : les blessures courtes sont guéries.
+    team: repairLineup(healWeeks(summer.team, 12)).team,
+    lastWeek: { injured: [], recovered: [], replaced: [] },
     season: createSeason(world),
     history: [...career.history, summary],
     lastMoves: end.moves,
