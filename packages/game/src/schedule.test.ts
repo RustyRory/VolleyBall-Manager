@@ -5,7 +5,12 @@ import {
   advanceDay,
   advanceRound,
   advanceToMatchDay,
+  PRESEASON_WEEKS,
   createCareer,
+  currentWeek,
+  finishSeason,
+  nextMatch,
+  skipPreseason,
   setExcused,
   setSchedule,
   upgradeCareer,
@@ -102,7 +107,7 @@ describe('carrière jour par jour', () => {
   const clubId = world.leagues['R2-BRE']!.clubs[0]!;
 
   it('avance du lundi au samedi, puis joue la journée et repart au lundi', () => {
-    let career = createCareer('x', world, clubId);
+    let career = skipPreseason(createCareer('x', world, clubId));
     expect(career.day).toBe(0);
     career = advanceDay(career);
     expect(career.day).toBe(1);
@@ -112,6 +117,40 @@ describe('carrière jour par jour', () => {
     career = advanceDay(career);
     expect(career.day).toBe(0);
     expect(career.season.round).toBe(2);
+  });
+
+  it('commence la carrière par la préparation d’avant-saison', () => {
+    let career = createCareer('x', world, clubId);
+    expect(career.preseason).toBe(PRESEASON_WEEKS);
+    expect(nextMatch(career)).toBeUndefined();
+    // Première semaine de préparation : début août, deux mois avant la 1re journée.
+    const monday = dayDate(career.season.year, currentWeek(career), 0);
+    expect(monday.getUTCMonth()).toBe(7);
+    // Une semaine de préparation passe sans match de championnat.
+    const before = career.team;
+    career = advanceRound(career);
+    expect(career.preseason).toBe(PRESEASON_WEEKS - 1);
+    expect(career.season.round).toBe(1);
+    expect(career.day).toBe(0);
+    expect(career.team).not.toEqual(before);
+    expect(
+      Object.values(career.season.fixtures)
+        .flat()
+        .some((f) => f.result),
+    ).toBe(false);
+    // Après la préparation, la semaine de la 1re journée.
+    career = skipPreseason(career);
+    expect(career.preseason).toBe(0);
+    expect(currentWeek(career)).toBe(1);
+    expect(nextMatch(career)).toBeDefined();
+  });
+
+  it('repart en préparation après le bilan de saison', () => {
+    let career = skipPreseason(createCareer('x', world, clubId));
+    while (career.season.round <= career.season.rounds) career = advanceRound(career);
+    const next = finishSeason(career);
+    expect(next.preseason).toBe(PRESEASON_WEEKS);
+    expect(nextMatch(next)).toBeUndefined();
   });
 
   it('donne le même résultat jour par jour ou d’un coup', () => {

@@ -9,6 +9,7 @@ import {
   matchSetup,
   nextMatch,
   playMyMatch,
+  skipPreseason,
 } from './career';
 import type { Career } from './career';
 import { seasonOver, standings } from './season';
@@ -16,7 +17,7 @@ import { generateWorld } from './world';
 
 const world = generateWorld({ seed: 5, gender: 'male' });
 const clubId = world.leagues['R1-BRE']!.clubs[0]!;
-const fresh = () => createCareer('test', world, clubId);
+const fresh = () => skipPreseason(createCareer('test', world, clubId));
 
 describe('carrière', () => {
   it('trouve le match du club à chaque journée', () => {

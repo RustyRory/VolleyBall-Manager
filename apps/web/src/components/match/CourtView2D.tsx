@@ -16,6 +16,7 @@ export function CourtView2D({
   timeline,
   speed,
   rest,
+  flipped = false,
 }: {
   home: Team;
   away: Team;
@@ -24,6 +25,8 @@ export function CourtView2D({
   speed: number;
   /** Places entre deux échanges. */
   rest: Record<string, Point>;
+  /** Côtés inversés : l'équipe à domicile joue à droite. */
+  flipped?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<MatchView | null>(null);
@@ -71,6 +74,9 @@ export function CourtView2D({
   useEffect(() => {
     view?.setRest(rest);
   }, [view, rest]);
+  useEffect(() => {
+    view?.setFlipped(flipped);
+  }, [view, flipped]);
 
   // Ne rejoue que lorsqu'un nouvel échange arrive, pas quand la vitesse change.
   const speedRef = useRef(speed);
@@ -83,14 +89,16 @@ export function CourtView2D({
 
   return (
     <section aria-label="Terrain" className="flex flex-col gap-1">
-      <div className="flex justify-between text-xs text-zinc-500">
+      <div
+        className={`flex justify-between text-xs text-zinc-500 ${flipped ? 'flex-row-reverse' : ''}`}
+      >
         <span>
           <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-600" />
           {home.name}
         </span>
         <span>
+          <span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-600" />
           {away.name}
-          <span className="ml-1 inline-block h-2 w-2 rounded-full bg-red-600" />
         </span>
       </div>
       <div

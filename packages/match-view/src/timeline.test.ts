@@ -2,7 +2,7 @@ import { MALE_PROFILE, createMatch, createRng, generateTeam, playPoint } from '@
 import type { MatchState } from '@vbm/engine';
 import { describe, expect, it } from 'vitest';
 import { COURT_LENGTH, COURT_WIDTH, NET_X, formation, toSide } from './geometry';
-import { courtSnapshot } from './snapshot';
+import { courtSnapshot, endsSwitched } from './snapshot';
 import { buildRallyTimeline, sampleBall, samplePlayers } from './timeline';
 import type { RallyTimeline } from './timeline';
 
@@ -141,5 +141,19 @@ describe('échantillonnage', () => {
     const end = sampleBall(tl!, tl!.duration)!;
     expect(end.height).toBe(0);
     expect(end.segment).toBeUndefined();
+  });
+});
+
+describe('changement de côté', () => {
+  it('change de côté après chaque set et à 8 points au tie-break', () => {
+    const match = newMatch();
+    expect(endsSwitched(match)).toBe(false);
+    match.set = 2;
+    expect(endsSwitched(match)).toBe(true);
+    match.set = 5;
+    match.score = { home: 7, away: 5 };
+    expect(endsSwitched(match)).toBe(false);
+    match.score = { home: 8, away: 5 };
+    expect(endsSwitched(match)).toBe(true);
   });
 });

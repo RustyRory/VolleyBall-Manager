@@ -166,6 +166,11 @@ jour : séances du lundi au vendredi, match le samedi, repos le dimanche
 (`packages/game/src/schedule.ts`). « Jour suivant » joue la séance du jour, « Aller au samedi »
 enchaîne la semaine ; le match se joue le samedi, après les séances.
 
+- **Intersaison** : chaque saison (la première comprise) commence par 7 semaines de préparation,
+  du premier lundi d'août à la reprise fin septembre (`PRESEASON_WEEKS`, `career.preseason`).
+  On s'entraîne sans match de championnat ; « Aller à la reprise » saute directement à la
+  semaine de la 1re journée (`skipPreseason`).
+
 - **Semaine type**, du lundi au vendredi : repos, technique (service, réception, passe, attaque,
   contre, défense, ou « par poste » : chacun travaille son poste), physique, vidéo (lecture du jeu
   et décisions, un peu de forme, sans fatigue) ou récupération, avec une intensité. Plus de
@@ -198,6 +203,11 @@ enchaîne la semaine ; le match se joue le samedi, après les séances.
   serveur rentre sur le terrain, le central au centre du filet pour contrer, passeur et pointu à
   droite, réceptionneurs-attaquants à gauche) ; l'équipe en réception permute une fois la balle
   reçue. Les défenseurs défendent donc depuis l'intérieur du terrain.
+- **Changement de côté** (`endsSwitched`) : les équipes changent de côté après chaque set, et au
+  tie-break quand une équipe atteint 8 points.
+- **Adversaire** : l'IA fait souffler un joueur fatigué quand un remplaçant du même poste rend
+  plus, tente le double changement passeur-pointu en fin de set serré et rétablit ses titulaires
+  quand le passeur entré passe devant. Un joueur blessé ne peut pas entrer en jeu.
 - **Consignes en direct** (`setInstructions`) : type de service, cible (tout le monde, le plus
   faible, ou un joueur précis), répartition des attaques par préréglages, tempo, réception à 2, 3
   ou 4. Elles valent pour le match, pas pour la tactique enregistrée.

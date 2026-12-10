@@ -15,9 +15,12 @@ import {
   careerLabel,
   careerLeague,
   createCareer,
+  currentWeek,
   finishSeason,
   generateWorld,
   hashSeed,
+  inPreseason,
+  PRESEASON_WEEKS,
   level,
   matchContext,
   matchSetup,
@@ -25,6 +28,7 @@ import {
   playMyMatch,
   seasonOver,
   setTactic,
+  skipPreseason,
   setExcused,
   setSchedule,
   standings,
@@ -237,6 +241,7 @@ export function CareerScreen() {
       onExcuse={(id, excused) => persist(setExcused(career, id, excused))}
       onNextDay={() => update(advanceDay)}
       onToMatchDay={() => update(advanceToMatchDay)}
+      onSkipPreseason={() => update(skipPreseason)}
       onQuit={() => {
         setCareer(null);
         setView({ kind: 'menu' });
@@ -469,6 +474,7 @@ function Hub({
   onExcuse,
   onNextDay,
   onToMatchDay,
+  onSkipPreseason,
   onQuit,
 }: {
   career: Career;
@@ -483,6 +489,7 @@ function Hub({
   onExcuse: (playerId: string, excused: boolean) => void;
   onNextDay: () => void;
   onToMatchDay: () => void;
+  onSkipPreseason: () => void;
   onQuit: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('club');
@@ -491,7 +498,8 @@ function Hub({
   const league = careerLeague(career);
   const next = nextMatch(career);
   const over = seasonOver(season);
-  const today = dayDate(season.year, season.round, career.day);
+  const today = dayDate(season.year, currentWeek(career), career.day);
+  const preseason = inPreseason(career);
   const matchDay = career.day >= MATCH_DAY;
   const table = useMemo(() => standings(world, season, league.id), [world, season, league.id]);
   const position = table.findIndex((r) => r.club === club.id) + 1;
@@ -510,9 +518,18 @@ function Hub({
         <div className="flex-1">
           <h2 className="text-xl font-semibold">{club.name}</h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {league.name} · <Rank n={position} /> sur {table.length} · Saison {season.year}-
-            {season.year + 1}
-            {!over && ` · journée ${Math.min(season.round, leagueRounds)}/${leagueRounds}`}
+            {league.name} ·{' '}
+            {preseason ? (
+              `${table.length} clubs`
+            ) : (
+              <>
+                <Rank n={position} /> sur {table.length}
+              </>
+            )}{' '}
+            · Saison {season.year}-{season.year + 1}
+            {preseason
+              ? ' · préparation'
+              : !over && ` · journée ${Math.min(season.round, leagueRounds)}/${leagueRounds}`}
           </p>
         </div>
         <button type="button" onClick={onQuit} className="text-sm underline">
@@ -569,9 +586,19 @@ function Hub({
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-medium first-letter:uppercase">{formatDay(today)}</h2>
-              <span className="text-sm text-zinc-500">Journée {season.round}</span>
+              <span className="text-sm text-zinc-500">
+                {preseason
+                  ? `Préparation · semaine ${PRESEASON_WEEKS - career.preseason + 1}/${PRESEASON_WEEKS}`
+                  : `Journée ${season.round}`}
+              </span>
             </div>
-            {next ? (
+            {preseason ? (
+              <p className="text-sm">
+                Intersaison : la reprise du championnat est le{' '}
+                <strong>{formatDay(dayDate(season.year, 1, MATCH_DAY))}</strong>. Prépare ton
+                effectif : entraînements, condition physique et tactique.
+              </p>
+            ) : next ? (
               <p>
                 Samedi : {next.side === 'home' ? 'à domicile contre ' : 'à l’extérieur, chez '}
                 <strong>{name(next.opponent)}</strong>{' '}
@@ -594,6 +621,10 @@ function Hub({
                     Simuler le match
                   </button>
                 </>
+              ) : matchDay && preseason ? (
+                <button type="button" disabled={busy} onClick={onSimulate} className={button}>
+                  Semaine suivante
+                </button>
               ) : matchDay ? (
                 <button type="button" disabled={busy} onClick={onSimulate} className={button}>
                   Semaine suivante
@@ -612,6 +643,16 @@ function Hub({
                     Aller au samedi
                   </button>
                 </>
+              )}
+              {preseason && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onSkipPreseason}
+                  className={secondary}
+                >
+                  Aller à la reprise
+                </button>
               )}
               <button
                 type="button"
