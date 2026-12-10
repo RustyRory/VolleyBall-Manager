@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import type { ReactNode } from 'react';
-import { overallRating, playerStats } from '@vbm/engine';
+import { eligibleSubstitutes, overallRating, playerStats } from '@vbm/engine';
 import { buildRallyTimeline, courtSnapshot, formation } from '@vbm/match-view';
 import type {
   AttackDistribution,
@@ -14,7 +14,7 @@ import type {
 } from '@vbm/engine';
 import { commentary, namesFor } from '@/lib/match/commentary';
 import type { CommentaryLine } from '@/lib/match/commentary';
-import { PLAYER_SIDE, liveReducer, startLive } from '@/lib/match/live';
+import { PLAYER_SIDE, doubleSwitch, liveReducer, startLive } from '@/lib/match/live';
 import type { LiveMatch } from '@/lib/match/live';
 import type { LiveAction } from '@/lib/match/live';
 import { DISPLAY_LABEL, SPEED_LABEL, useSettings } from '@/lib/settings/settings';
@@ -328,8 +328,13 @@ function CoachPanel({
   const subsUsed = state.substitutions.reduce((n, s) => n + (s.returned ? 2 : 1), 0);
   const timeoutsLeft = match.rules.timeoutsPerSet - state.timeoutsUsed;
   const outRole = out ? roleOf(out) : undefined;
-  const bench = team.players
-    .filter((p) => !state.slots.includes(p.id) && p.id !== team.tactic.libero)
+  const subsLeft = match.rules.substitutionsPerSet - subsUsed;
+  // Règles FIVB : un remplaçant ne peut ressortir que pour son titulaire, qui ne revient qu'une fois.
+  const eligible = (id: string) => (subsLeft > 0 ? eligibleSubstitutes(team, state, id) : []);
+  const double = doubleSwitch(match, playerSide);
+  const bench = (out ? eligible(out) : [])
+    .map((id) => byId(id))
+    .filter((p): p is Player => p !== undefined)
     .sort(
       (a, b) =>
         Number(b.role === outRole) - Number(a.role === outRole) ||
@@ -378,21 +383,42 @@ function CoachPanel({
             ({subsUsed}/{match.rules.substitutionsPerSet} dans le set)
           </span>
         </span>
+        {double && !out && (
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'substitutions', changes: double.changes })}
+            className={small + ' self-start'}
+            title={
+              double.kind === 'switch'
+                ? 'Le passeur est devant, le pointu derrière : un pointu entre devant (trois attaquants au filet) et un passeur entre derrière pour faire la passe.'
+                : 'Le passeur et le pointu titulaires reviennent à leur place.'
+            }
+          >
+            {double.kind === 'switch'
+              ? `Double changement : ${double.changes.map((c) => byId(c.in)?.name).join(' et ')}`
+              : 'Rétablir le passeur et le pointu'}
+          </button>
+        )}
         <p className="text-xs text-zinc-500">
           {out
-            ? `Qui remplace ${byId(out)?.name} ? Les joueurs du même poste sont en tête.`
+            ? state.substitutions.some((r) => r.sub === out && !r.returned)
+              ? `${byId(out)?.name} ne peut sortir que pour le titulaire qu'il a remplacé.`
+              : `Qui remplace ${byId(out)?.name} ? Les joueurs du même poste sont en tête.`
             : 'Choisis le joueur qui sort.'}
         </p>
         {!out ? (
           <ul className="flex flex-col gap-1 text-sm">
             {state.slots.map((id) => {
               const p = byId(id);
+              const canGo = eligible(id).length > 0;
               return (
                 <li key={id}>
                   <button
                     type="button"
+                    disabled={!canGo}
+                    title={canGo ? undefined : 'Aucun remplacement possible pour ce joueur.'}
                     onClick={() => setOut(id)}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                    className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-zinc-100 disabled:opacity-40 dark:hover:bg-zinc-900"
                   >
                     <span className="w-6 text-xs text-zinc-500">{ROLE_SHORT[roleOf(id)]}</span>
                     <span className="flex-1">{p?.name ?? id}</span>

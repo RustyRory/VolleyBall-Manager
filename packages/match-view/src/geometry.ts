@@ -63,11 +63,51 @@ export function basePosition(side: TeamSide, position: CourtPosition): Point {
   return toSide(side, BASE[position]);
 }
 
-/** Point d'attaque d'un joueur selon sa place : au filet devant, avant la ligne des 3 m derrière. */
-export function attackSpot(side: TeamSide, position: CourtPosition): Point {
-  const base = BASE[position];
-  const x = isBackRow(position) ? NET_X - ATTACK_LINE - 0.6 : NET_X - 0.8;
-  return toSide(side, { x, y: base.y });
+/** Couloir (y) où chaque poste joue après la permutation : à droite, au centre ou à gauche. */
+const LANE: Record<Role, { front: number; back: number }> = {
+  setter: { front: 7.5, back: 7.5 },
+  opposite: { front: 7.5, back: 7.5 },
+  middle: { front: 4.5, back: 4.5 },
+  outside: { front: 1.5, back: 4.5 },
+  libero: { front: 1.5, back: 1.5 },
+};
+
+/**
+ * Couloir de chaque joueur d'une ligne (avant ou arrière) une fois les permutations faites : le
+ * passeur et le pointu à droite, le central au centre, le réceptionneur-attaquant à gauche devant
+ * (au centre derrière), le libéro à gauche derrière. Si deux joueurs visent le même couloir, ils
+ * gardent leur place de rotation.
+ */
+export function switchedLanes(spots: readonly Spot[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const back of [false, true]) {
+    const line = spots.filter((s) => isBackRow(s.position) === back);
+    const wanted = line.map((s) => (back ? LANE[s.role].back : LANE[s.role].front));
+    const clash = new Set(wanted.filter((y, i) => wanted.indexOf(y) !== i));
+    line.forEach((s, i) => {
+      out[s.id] = clash.has(wanted[i]!) ? BASE[s.position].y : wanted[i]!;
+    });
+  }
+  return out;
+}
+
+/** Place de jeu après la permutation : contre le filet devant, en défense derrière. */
+export function switchedSpot(side: TeamSide, spot: Spot, lanes: Record<string, number>): Point {
+  const y = lanes[spot.id] ?? BASE[spot.position].y;
+  const x = isBackRow(spot.position) ? 2.5 : NET_X - 0.7;
+  return toSide(side, { x, y });
+}
+
+/**
+ * Point d'attaque d'un joueur : au filet dans son couloir devant, avant la ligne des 3 m derrière
+ * (le pointu en zone 1, les autres au centre, « pipe »).
+ */
+export function attackSpot(side: TeamSide, spot: Spot, lanes: Record<string, number>): Point {
+  if (isBackRow(spot.position)) {
+    const y = spot.role === 'opposite' || spot.role === 'setter' ? 7.5 : 4.5;
+    return toSide(side, { x: NET_X - ATTACK_LINE - 0.6, y });
+  }
+  return toSide(side, { x: NET_X - 0.8, y: lanes[spot.id] ?? BASE[spot.position].y });
 }
 
 /** Formation au repos : chacun à sa place, le serveur derrière sa ligne de fond. */

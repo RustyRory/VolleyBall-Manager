@@ -17,6 +17,7 @@ import type {
   MatchInstructions,
   MatchRules,
   PlayProfile,
+  Role,
   Team,
   TeamSide,
   TimeoutTalk,
@@ -261,10 +262,39 @@ export function makeSubstitution(
   team: TeamSide,
   outId: string,
   inId: string,
+  role?: Role,
+): void {
+  makeSubstitutions(state, team, [{ out: outId, in: inId, ...(role ? { role } : {}) }]);
+}
+
+/**
+ * Plusieurs remplacements pendant le même arrêt de jeu (double changement) : tous passent, ou
+ * aucun. Chacun compte dans la limite du set.
+ */
+export function makeSubstitutions(
+  state: MatchState,
+  team: TeamSide,
+  changes: readonly { out: string; in: string; role?: Role }[],
 ): void {
   if (state.winner) throw new MatchRuleError('Le match est terminé');
-  substitute(state[team], state.teams[team], outId, inId, state.rules);
-  state.events.push({ type: 'substitution', set: state.set, team, out: outId, in: inId });
+  const current = state.teams[team];
+  const before: TeamState = {
+    ...current,
+    slots: [...current.slots] as TeamState['slots'],
+    roles: { ...current.roles },
+    liberoReplaces: [...current.liberoReplaces],
+    substitutions: current.substitutions.map((x) => ({ ...x })),
+  };
+  try {
+    for (const c of changes)
+      substitute(state[team], state.teams[team], c.out, c.in, state.rules, c.role);
+  } catch (error) {
+    state.teams[team] = before;
+    throw error;
+  }
+  for (const c of changes) {
+    state.events.push({ type: 'substitution', set: state.set, team, out: c.out, in: c.in });
+  }
 }
 
 export interface MatchResult {

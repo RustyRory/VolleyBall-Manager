@@ -8,6 +8,8 @@ import {
   distance,
   formation,
   lerp,
+  switchedLanes,
+  switchedSpot,
   toSide,
 } from './geometry';
 import type { CourtSnapshot, Point, Spot } from './geometry';
@@ -81,6 +83,17 @@ export function buildRallyTimeline({ court, events }: RallyInput): RallyTimeline
   const at = new Map(Object.entries(start));
   const where = (id: string): Point => at.get(id) ?? { x: NET_X, y: COURT_WIDTH / 2 };
   const rallyNo = events.find((e) => 'rally' in e)?.rally ?? 0;
+  const lanes = { ...switchedLanes(court.home), ...switchedLanes(court.away) };
+  const switched = new Set<TeamSide>();
+  /** Permutations : chaque joueur rejoint sa place de jeu (sauf ceux qui jouent la balle). */
+  const switchSides = (side: TeamSide, startAt: number, duration: number, except: string[]) => {
+    if (switched.has(side)) return;
+    switched.add(side);
+    for (const spot of court[side]) {
+      if (except.includes(spot.id)) continue;
+      move(spot.id, switchedSpot(side, spot, lanes), startAt, duration);
+    }
+  };
 
   const ball: BallSegment[] = [];
   const moves: PlayerMove[] = [];
@@ -141,6 +154,9 @@ export function buildRallyTimeline({ court, events }: RallyInput): RallyTimeline
         pos = where(e.player);
         height = CONTACT.serve;
         pending = { toucher: e.player, kind: 'serve' };
+        // Au service, l'équipe qui sert permute : le serveur rentre sur le terrain, le central
+        // se place au centre du filet pour contrer, le passeur à droite.
+        switchSides(e.team, 250, 1100, []);
         // Le réceptionneur visé recule au moins à 4,5 m du filet pour recevoir.
         const receiving: TeamSide = e.team === 'home' ? 'away' : 'home';
         const own = toSide(receiving, where(e.target));
@@ -164,8 +180,10 @@ export function buildRallyTimeline({ court, events }: RallyInput): RallyTimeline
       }
       case 'reception': {
         const to = where(e.player);
-        flyFrom(to, CONTACT.reception, 4, 500);
+        const segment = flyFrom(to, CONTACT.reception, 4, 500);
         pending = { toucher: e.player, kind: 'reception' };
+        // Une fois la balle reçue, l'équipe en réception rejoint ses places d'attaque.
+        switchSides(e.team, segment.start + segment.duration, 700, [e.player]);
         if (e.quality === 0) {
           // Réception ratée : la balle file hors du terrain.
           const outward = e.team === 'home' ? -3 : 3;
@@ -194,7 +212,7 @@ export function buildRallyTimeline({ court, events }: RallyInput): RallyTimeline
       }
       case 'attack': {
         const spot = spots.get(e.player)?.spot;
-        const to = spot ? attackSpot(e.team, spot.position) : where(e.player);
+        const to = spot ? attackSpot(e.team, spot, lanes) : where(e.player);
         const startAt = t;
         // Une attaque sans passe (balle haute de dépannage) part d'une balle haute.
         const tempo: Tempo = ball.at(-1)?.kind === 'set' ? lastSetTempo : 'high';

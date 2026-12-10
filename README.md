@@ -187,7 +187,17 @@ enchaîne la semaine ; le match se joue le samedi, après les séances.
   réaction du vestiaire s'affiche en tête du match.
 - **Banc de touche** : temps mort pour rassurer (moral, souffle) ou secouer (forme) les joueurs
   sur le terrain (`callTimeout(state, side, talk)`) ; remplacement en deux clics (qui sort, puis
-  qui entre, les joueurs du poste en tête).
+  qui entre, les joueurs du poste en tête). Règles FIVB : 6 remplacements par set, un remplaçant
+  ne ressort que pour le titulaire qu'il a remplacé, qui ne revient qu'une fois
+  (`eligibleSubstitutes`).
+- **Double changement passeur-pointu** (`makeSubstitutions`, `doubleSwitch`) : quand le passeur
+  est devant et le pointu derrière, un pointu remplaçant entre devant (trois attaquants au filet)
+  et un passeur remplaçant entre derrière, d'où il fait la passe. Un bouton rétablit ensuite les
+  deux titulaires. Les remplacements d'un même arrêt de jeu passent tous ou aucun.
+- **Vue 2D, permutations** : après le service, l'équipe qui sert rejoint ses places de jeu (le
+  serveur rentre sur le terrain, le central au centre du filet pour contrer, passeur et pointu à
+  droite, réceptionneurs-attaquants à gauche) ; l'équipe en réception permute une fois la balle
+  reçue. Les défenseurs défendent donc depuis l'intérieur du terrain.
 - **Consignes en direct** (`setInstructions`) : type de service, cible (tout le monde, le plus
   faible, ou un joueur précis), répartition des attaques par préréglages, tempo, réception à 2, 3
   ou 4. Elles valent pour le match, pas pour la tactique enregistrée.
