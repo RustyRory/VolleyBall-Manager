@@ -15,3 +15,4 @@ export * from './development';
 export * from './injuries';
 export * from './talk';
 export * from './schedule';
+export * from './player-stats';

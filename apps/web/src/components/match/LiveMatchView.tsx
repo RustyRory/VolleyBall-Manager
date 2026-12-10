@@ -21,6 +21,7 @@ import { DISPLAY_LABEL, SPEED_LABEL, useSettings } from '@/lib/settings/settings
 import type { DisplayMode, FollowMode, SpeedId } from '@/lib/settings/settings';
 import { CourtView2D } from './CourtView2D';
 import { ROLE_SHORT } from './labels';
+import { PlayerCard } from '@/components/player/PlayerCard';
 
 /** Multiplicateurs de la vitesse d'animation. */
 const SPEEDS: Record<SpeedId, number> = { slow: 0.6, normal: 1, fast: 2.5 };
@@ -611,7 +612,7 @@ function ConditionTable({ match, playerSide }: { match: MatchState; playerSide: 
             return (
               <tr key={id} className="border-t border-zinc-100 dark:border-zinc-900">
                 <td className="py-1 pr-2">
-                  {p.name}{' '}
+                  <PlayerName match={match} player={p} side={playerSide} />{' '}
                   <span className="text-xs text-zinc-500">
                     {ROLE_SHORT[match.teams[playerSide].roles[id] ?? p.role]}
                   </span>
@@ -662,6 +663,43 @@ function Commentary({
   );
 }
 
+/** Nom cliquable qui ouvre la fiche du joueur, avec ses statistiques du match. */
+function PlayerName({
+  match,
+  player,
+  side,
+}: {
+  match: MatchState;
+  player: Player;
+  side: TeamSide;
+}) {
+  const [open, setOpen] = useState(false);
+  const stats = useMemo(
+    () => (open ? playerStats(match.events)[player.id] : undefined),
+    [open, match.events, player.id],
+  );
+  const role = match.teams[side].roles[player.id] ?? player.role;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="text-left underline decoration-zinc-300 underline-offset-2 hover:decoration-current dark:decoration-zinc-700"
+        title="Voir la fiche du joueur"
+      >
+        {player.name}
+      </button>
+      {open && (
+        <PlayerCard
+          player={player}
+          context={{ role, ...(stats ? { match: stats } : {}) }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
 function StatsTables({ match }: { match: MatchState }) {
   const stats = useMemo(() => playerStats(match.events), [match.events]);
   const table = (side: TeamSide) => {
@@ -697,7 +735,8 @@ function StatsTables({ match }: { match: MatchState }) {
               return (
                 <tr key={p.id} className="border-t border-zinc-100 dark:border-zinc-900">
                   <td className="py-1 pr-2">
-                    {p.name} <span className="text-xs text-zinc-500">{ROLE_SHORT[p.role]}</span>
+                    <PlayerName match={match} player={p} side={side} />{' '}
+                    <span className="text-xs text-zinc-500">{ROLE_SHORT[p.role]}</span>
                   </td>
                   <td className="px-1">{s.points}</td>
                   <td className="px-1">

@@ -3,9 +3,20 @@ import {
   MALE_PROFILE,
   MatchRuleError,
   createRng,
+  simulateMatch,
   validateTactic,
 } from '@vbm/engine';
-import type { MatchSetup, PlayProfile, Score, Tactic, Team, TeamSide } from '@vbm/engine';
+import type {
+  MatchEvent,
+  MatchSetup,
+  PlayProfile,
+  Score,
+  Tactic,
+  Team,
+  TeamSide,
+} from '@vbm/engine';
+import { addMatchStats, ratingSnapshot, seasonLines } from './player-stats';
+import type { PlayerSeasonLine, PlayerSeasonStats } from './player-stats';
 import { offseason, squadRating, withBios } from './development';
 import type { PlayerChange } from './development';
 import { healWeeks, injuryWeek, repairLineup } from './injuries';
@@ -72,6 +83,12 @@ export interface Career {
    * saison commence à l'intersaison : on s'entraîne plusieurs semaines avant la 1re journée.
    */
   preseason: number;
+  /** Statistiques de la saison en cours, par joueur du club. */
+  seasonStats: Record<string, PlayerSeasonStats>;
+  /** Saisons passées au club, par joueur (fiches joueurs). */
+  playerHistory: Record<string, PlayerSeasonLine[]>;
+  /** Note de chaque joueur au début de la saison, pour sa progression. */
+  seasonStartRatings: Record<string, number>;
 }
 
 /** Durée de la préparation : du premier lundi d'août à la reprise, le dernier week-end de septembre. */
@@ -93,6 +110,9 @@ export function createCareer(id: string, world: World, clubId: string): Career {
     day: 0,
     ratingGap: world.clubs[clubId]!.rating - squadRating(team),
     preseason: PRESEASON_WEEKS,
+    seasonStats: {},
+    playerHistory: {},
+    seasonStartRatings: ratingSnapshot(team),
   };
 }
 
@@ -119,6 +139,9 @@ export function upgradeCareer(career: Career): Career {
     excused: career.excused ?? [],
     day: career.day ?? 0,
     preseason: career.preseason ?? 0,
+    seasonStats: career.seasonStats ?? {},
+    playerHistory: career.playerHistory ?? {},
+    seasonStartRatings: career.seasonStartRatings ?? ratingSnapshot(team),
     ratingGap: career.ratingGap ?? careerClub(career).rating - squadRating(team),
   };
 }
@@ -212,20 +235,30 @@ export function matchSetup(career: Career, next: NextMatch): MatchSetup {
 }
 
 /** Enregistre le résultat du match joué par le joueur, puis joue le reste de la journée. */
-export function playMyMatch(current: Career, result: { sets: Score; setScores: Score[] }): Career {
+export function playMyMatch(
+  current: Career,
+  result: { sets: Score; setScores: Score[]; events?: readonly MatchEvent[] },
+): Career {
   // Le match se joue le samedi : les séances restantes de la semaine passent d'abord.
   const career = advanceToMatchDay(current);
   const next = nextMatch(career);
   if (!next) return advanceRound(career);
   const leagueId = careerLeague(career).id;
-  const recorded: MatchResult = { ...result, detailed: true };
+  const recorded: MatchResult = { sets: result.sets, setScores: result.setScores, detailed: true };
   const fixtures = {
     ...career.season.fixtures,
     [leagueId]: career.season.fixtures[leagueId]!.map((f, i) =>
       i === next.index ? { ...f, result: recorded } : f,
     ),
   };
-  return advanceRound({ ...career, season: { ...career.season, fixtures } });
+  return playMatchDay(
+    { ...career, season: { ...career.season, fixtures } },
+    {
+      index: next.index,
+      side: next.side,
+      events: result.events,
+    },
+  );
 }
 
 /** Avance d'un jour : séance du jour, ou, le samedi, la journée de championnat. */
@@ -266,8 +299,38 @@ export function skipPreseason(career: Career): Career {
   return c;
 }
 
-function playMatchDay(career: Career): Career {
+/** Le match du club de la journée, avant qu'il soit joué (ou déjà joué en direct). */
+function myFixture(career: Career): { index: number; side: TeamSide } | undefined {
+  const list = career.season.fixtures[careerLeague(career).id] ?? [];
+  const index = list.findIndex(
+    (f) =>
+      f.round === career.season.round && (f.home === career.clubId || f.away === career.clubId),
+  );
+  const f = list[index];
+  if (!f) return undefined;
+  return { index, side: f.home === career.clubId ? 'home' : 'away' };
+}
+
+function playMatchDay(
+  career: Career,
+  live?: { index: number; side: TeamSide; events: readonly MatchEvent[] | undefined },
+): Career {
   if (seasonOver(career.season)) return career;
+  // Journal du match du club, pour les statistiques des joueurs : celui du match en direct, ou
+  // la même simulation que la journée (même graine, mêmes effectifs).
+  const fixture = inPreseason(career) ? undefined : (live ?? myFixture(career));
+  let events = live?.events;
+  if (fixture && !events) {
+    const f = career.season.fixtures[careerLeague(career).id]![fixture.index]!;
+    const opponent = fixture.side === 'home' ? f.away : f.home;
+    events = simulateMatch(
+      matchSetup(career, { fixture: f, index: fixture.index, side: fixture.side, opponent }),
+    ).events;
+  }
+  const seasonStats =
+    fixture && events
+      ? addMatchStats(career.seasonStats, career.team, fixture.side, events)
+      : career.seasonStats;
   const round = career.season.round;
   const preseason = inPreseason(career);
   const week = currentWeek(career);
@@ -312,6 +375,7 @@ function playMatchDay(career: Career): Career {
     season,
     team,
     lastWeek,
+    seasonStats,
     day: 0,
     preseason: Math.max(0, career.preseason - (preseason ? 1 : 0)),
   };
@@ -353,11 +417,20 @@ export function finishSeason(career: Career): Career {
     arrivals: summer.arrivals,
     changes: summer.changes,
   };
+  const lines = seasonLines(career.team, career.seasonStats, career.season.year, league.name);
+  const playerHistory = { ...career.playerHistory };
+  for (const [id, line] of Object.entries(lines)) {
+    playerHistory[id] = [...(playerHistory[id] ?? []), line];
+  }
+  const team = repairLineup(healWeeks(summer.team, 12)).team;
   return {
     ...career,
     world,
     // L'intersaison dure environ trois mois : les blessures courtes sont guéries.
-    team: repairLineup(healWeeks(summer.team, 12)).team,
+    team,
+    seasonStats: {},
+    playerHistory,
+    seasonStartRatings: ratingSnapshot(team),
     lastWeek: { injured: [], recovered: [], replaced: [] },
     day: 0,
     season: createSeason(world),

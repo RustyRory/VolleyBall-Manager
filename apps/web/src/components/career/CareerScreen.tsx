@@ -203,7 +203,13 @@ export function CareerScreen() {
         onLeave={() => setView({ kind: 'hub' })}
         onFinished={(match: MatchState) => {
           setView({ kind: 'hub' });
-          update((c) => playMyMatch(c, { sets: match.setsWon, setScores: match.setScores }));
+          update((c) =>
+            playMyMatch(c, {
+              sets: match.setsWon,
+              setScores: match.setScores,
+              events: match.events,
+            }),
+          );
         }}
       />
     );
@@ -691,7 +697,18 @@ function Hub({
         ))}
       </nav>
 
-      {tab === 'squad' && <SquadTable team={career.team} />}
+      {tab === 'squad' && (
+        <SquadTable
+          team={career.team}
+          cardContext={(p) => ({
+            ...(career.seasonStats[p.id] ? { season: career.seasonStats[p.id] } : {}),
+            ...(career.playerHistory[p.id] ? { history: career.playerHistory[p.id] } : {}),
+            ...(career.seasonStartRatings[p.id] !== undefined
+              ? { startRating: career.seasonStartRatings[p.id] }
+              : {}),
+          })}
+        />
+      )}
       {tab === 'tactic' && <TacticEditor team={career.team} onSave={onTactic} />}
       {tab === 'training' && (
         <WeekPlanner
