@@ -121,6 +121,7 @@ export function SquadTable({
           · note de la composition {teamRating(team).toFixed(1)}
         </span>
       </h2>
+      <p className="text-xs text-zinc-500">Clique sur un joueur pour ouvrir sa fiche.</p>
       <table className="w-full text-sm tabular-nums">
         <thead className="text-left text-xs text-zinc-500">
           <tr>
@@ -146,7 +147,8 @@ export function SquadTable({
             return (
               <tr
                 key={p.id}
-                className={`border-t border-zinc-100 dark:border-zinc-900 ${lineup.has(p.id) ? 'font-medium' : 'text-zinc-500'}`}
+                onClick={() => setOpen(p.id)}
+                className={`cursor-pointer border-t border-zinc-100 hover:bg-zinc-50 dark:border-zinc-900 dark:hover:bg-zinc-900 ${lineup.has(p.id) ? 'font-medium' : 'text-zinc-500'}`}
               >
                 <td className="py-1 pr-2">
                   <button
