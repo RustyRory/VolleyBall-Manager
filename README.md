@@ -217,6 +217,21 @@ enchaîne la semaine ; le match se joue le samedi, après les séances.
 - **Paramètres** (`/parametres`, `src/lib/settings/settings.ts`) : suivi, affichage et vitesse
   par défaut, gardés dans le navigateur.
 
+### Fiches joueurs
+
+- Un clic sur un joueur ouvre sa **fiche** (`apps/web/src/components/player/PlayerCard.tsx`), depuis
+  l'effectif de la carrière ou depuis les tableaux du match en direct (les deux équipes). Elle
+  montre :
+  - l'identité : poste et postes de dépannage, âge, taille, note au poste, blessure ;
+  - l'état : forme, fatigue, moral ;
+  - les attributs techniques, physiques et mentaux ;
+  - la progression : potentiel, note depuis le début de saison ;
+  - les statistiques du match en cours, ou celles de la saison ;
+  - les saisons passées au club.
+- Statistiques de saison (`packages/game/src/player-stats.ts`) : chaque match du club est compté,
+  qu'il soit joué en direct (journal du match) ou simulé (même simulation que la journée). Au
+  bilan de fin de saison, chaque joueur reçoit une ligne d'historique (`playerHistory`).
+
 ### Effectifs réalistes et blessures
 
 - **Gabarits selon le niveau** (`heightOffset`, moteur) : environ 15 cm de moins qu'en Pro A en

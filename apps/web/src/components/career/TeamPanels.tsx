@@ -16,6 +16,8 @@ import type {
 import { autoLineup, teamRating } from '@vbm/game';
 import type { WeekReport } from '@vbm/game';
 import { ROLE_LABEL, ROLE_SHORT } from '@/components/match/labels';
+import { PlayerCard } from '@/components/player/PlayerCard';
+import type { PlayerCardContext } from '@/components/player/PlayerCard';
 
 const card = 'flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800';
 const select =
@@ -95,7 +97,16 @@ export function MedicalReport({ team, week }: { team: Team; week: WeekReport | u
   );
 }
 
-export function SquadTable({ team }: { team: Team }) {
+export function SquadTable({
+  team,
+  cardContext,
+}: {
+  team: Team;
+  /** Statistiques et historique à montrer sur la fiche d'un joueur. */
+  cardContext?: (player: Player) => PlayerCardContext;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const opened = team.players.find((p) => p.id === open);
   const { startingSix, libero, roles = {} } = team.tactic;
   const lineup = new Set([...startingSix, ...(libero ? [libero] : [])]);
   const sorted = [...team.players].sort(
@@ -138,7 +149,14 @@ export function SquadTable({ team }: { team: Team }) {
                 className={`border-t border-zinc-100 dark:border-zinc-900 ${lineup.has(p.id) ? 'font-medium' : 'text-zinc-500'}`}
               >
                 <td className="py-1 pr-2">
-                  {p.name}
+                  <button
+                    type="button"
+                    onClick={() => setOpen(p.id)}
+                    className="text-left underline decoration-zinc-300 underline-offset-2 hover:decoration-current dark:decoration-zinc-700"
+                    title="Voir la fiche du joueur"
+                  >
+                    {p.name}
+                  </button>
                   {p.injury && (
                     <span
                       className="ml-1 rounded bg-red-100 px-1 text-xs text-red-700 dark:bg-red-950 dark:text-red-300"
@@ -188,6 +206,14 @@ export function SquadTable({ team }: { team: Team }) {
           })}
         </tbody>
       </table>
+      {opened && (
+        <PlayerCard
+          key={opened.id}
+          player={opened}
+          context={{ role: roles[opened.id] ?? opened.role, ...cardContext?.(opened) }}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </section>
   );
 }
