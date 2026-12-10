@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { makeTeams } from './fixtures';
 import { MatchRuleError } from './lineup';
-import { callTimeout, createMatch, makeSubstitution, playPoint, simulateMatch } from './match';
+import {
+  callTimeout,
+  createMatch,
+  makeSubstitution,
+  playPoint,
+  setInstructions,
+  simulateMatch,
+} from './match';
 import type { MatchState } from './match';
 import { FIVB_RULES, MALE_PROFILE } from './profiles';
 import { isSetOver } from './rules';
@@ -117,5 +124,49 @@ describe('décisions de l’entraîneur', () => {
     const state = createMatch(setup(8));
     while (!state.winner) playPoint(state);
     expect(() => playPoint(state)).toThrow(MatchRuleError);
+  });
+});
+
+describe('consignes et temps morts en cours de match', () => {
+  it('change les consignes entre deux points, sans toucher à la composition', () => {
+    const [home, away] = makeTeams(21);
+    const state = createMatch({ home, away, profile: MALE_PROFILE, seed: 21 });
+    const six = [...state.home.tactic.startingSix];
+    const target = away.players[2]!.id;
+    setInstructions(state, 'home', {
+      serveTarget: { kind: 'player', id: target },
+      tempo: 'fast',
+      attackDistribution: { outside: 1, middle: 5, opposite: 1, back: 0 },
+    });
+    expect(state.home.tactic.serveTarget).toEqual({ kind: 'player', id: target });
+    expect(state.home.tactic.tempo).toBe('fast');
+    expect(state.home.tactic.startingSix).toEqual(six);
+    expect(home.tactic.tempo).not.toBe('fast');
+    for (let i = 0; i < 20; i += 1) playPoint(state);
+  });
+
+  it('refuse une cible qui n’est pas adverse et une répartition nulle', () => {
+    const [home, away] = makeTeams(22);
+    const state = createMatch({ home, away, profile: MALE_PROFILE, seed: 22 });
+    expect(() =>
+      setInstructions(state, 'home', { serveTarget: { kind: 'player', id: home.players[0]!.id } }),
+    ).toThrow(MatchRuleError);
+    expect(() =>
+      setInstructions(state, 'home', {
+        attackDistribution: { outside: 0, middle: 0, opposite: 0, back: 0 },
+      }),
+    ).toThrow(MatchRuleError);
+  });
+
+  it('applique le message du temps mort aux joueurs sur le terrain seulement', () => {
+    const [home, away] = makeTeams(23);
+    const state = createMatch({ home, away, profile: MALE_PROFILE, seed: 23 });
+    callTimeout(state, 'home', 'calm');
+    const onCourt = state.teams.home.slots[0]!;
+    const bench = state.home.players.find((p) => !state.teams.home.slots.includes(p.id))!;
+    expect(state.home.players.find((p) => p.id === onCourt)!.condition!.morale).toBe(11.5);
+    expect(bench.condition).toEqual(home.players.find((p) => p.id === bench.id)!.condition);
+    expect(state.events.at(-1)).toMatchObject({ type: 'timeout', team: 'home', talk: 'calm' });
+    expect(home.players[0]!.condition).toBeUndefined();
   });
 });

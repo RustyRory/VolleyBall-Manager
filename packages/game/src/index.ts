@@ -13,3 +13,4 @@ export * from './career';
 export * from './squad';
 export * from './development';
 export * from './injuries';
+export * from './talk';

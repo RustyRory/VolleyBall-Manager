@@ -28,6 +28,12 @@ export default function HomePage() {
         >
           Explorer les championnats
         </Link>
+        <Link
+          href="/parametres"
+          className="rounded border border-zinc-300 px-4 py-2 font-medium dark:border-zinc-700"
+        >
+          Paramètres
+        </Link>
       </div>
       <p className="text-sm text-zinc-500">
         Moteur <code>@vbm/engine</code> v{ENGINE_VERSION}

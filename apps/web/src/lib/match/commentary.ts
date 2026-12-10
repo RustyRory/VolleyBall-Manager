@@ -119,7 +119,18 @@ export function commentary(
         rallyStart = i + 1;
         break;
       case 'timeout':
-        lines.push({ key, set: e.set, team: e.team, text: `Temps mort ${names.team(e.team)}.` });
+        lines.push({
+          key,
+          set: e.set,
+          team: e.team,
+          text: `Temps mort ${names.team(e.team)}${
+            e.talk === 'calm'
+              ? ' : l’entraîneur rassure ses joueurs.'
+              : e.talk === 'fire'
+                ? ' : l’entraîneur secoue ses joueurs.'
+                : '.'
+          }`,
+        });
         rallyStart = i + 1;
         break;
       case 'substitution':

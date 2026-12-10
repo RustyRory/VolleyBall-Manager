@@ -12,7 +12,15 @@ import { playRally } from './rally';
 import type { RallySide } from './rally';
 import { createRng } from './rng';
 import { isMatchOver, isSetOver, isTieBreak } from './rules';
-import type { MatchEvent, MatchRules, PlayProfile, Team, TeamSide } from './types';
+import type {
+  MatchEvent,
+  MatchInstructions,
+  MatchRules,
+  PlayProfile,
+  Team,
+  TeamSide,
+  TimeoutTalk,
+} from './types';
 
 export interface MatchSetup {
   home: Team;
@@ -151,8 +159,17 @@ function endSet(state: MatchState, winner: TeamSide): void {
   state.events.push({ type: 'setStart', set: state.set, servingTeam: state.serving });
 }
 
-/** Temps mort entre deux points (2 par set et par équipe selon les règles FIVB). */
-export function callTimeout(state: MatchState, team: TeamSide): void {
+/** Effet d'un message de temps mort sur les joueurs sur le terrain, le temps du match. */
+const TALK_EFFECT: Record<TimeoutTalk, { form: number; morale: number; fatigue: number }> = {
+  calm: { form: 0, morale: 1.5, fatigue: -3 },
+  fire: { form: 1.5, morale: -0.3, fatigue: -1 },
+};
+
+/**
+ * Temps mort entre deux points (2 par set et par équipe selon les règles FIVB). Avec un message
+ * de l'entraîneur, les joueurs sur le terrain en tirent un léger effet pour la suite du match.
+ */
+export function callTimeout(state: MatchState, team: TeamSide, talk?: TimeoutTalk): void {
   if (state.winner) throw new MatchRuleError('Le match est terminé');
   const teamState = state.teams[team];
   if (teamState.timeoutsUsed >= state.rules.timeoutsPerSet) {
@@ -161,7 +178,48 @@ export function callTimeout(state: MatchState, team: TeamSide): void {
     );
   }
   teamState.timeoutsUsed += 1;
-  state.events.push({ type: 'timeout', set: state.set, team });
+  if (talk) {
+    const effect = TALK_EFFECT[talk];
+    const onCourtIds = new Set(teamState.slots);
+    const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
+    state[team] = {
+      ...state[team],
+      players: state[team].players.map((p) => {
+        if (!onCourtIds.has(p.id)) return p;
+        const c = p.condition ?? { form: 10, fatigue: 0, morale: 10 };
+        return {
+          ...p,
+          condition: {
+            form: clamp(c.form + effect.form, 1, 20),
+            morale: clamp(c.morale + effect.morale, 1, 20),
+            fatigue: clamp(c.fatigue + effect.fatigue, 0, 100),
+          },
+        };
+      }),
+    };
+  }
+  state.events.push({ type: 'timeout', set: state.set, team, ...(talk ? { talk } : {}) });
+}
+
+/**
+ * Change les consignes d'une équipe entre deux points : service, cible, répartition des
+ * attaques, tempo, réception. La composition, elle, ne change que par remplacement.
+ */
+export function setInstructions(
+  state: MatchState,
+  team: TeamSide,
+  instructions: MatchInstructions,
+): void {
+  if (state.winner) throw new MatchRuleError('Le match est terminé');
+  const target = instructions.serveTarget;
+  if (target?.kind === 'player' && !state[other(team)].players.some((p) => p.id === target.id)) {
+    throw new MatchRuleError('La cible du service doit être un joueur adverse');
+  }
+  const dist = instructions.attackDistribution;
+  if (dist && dist.outside + dist.middle + dist.opposite + dist.back <= 0) {
+    throw new MatchRuleError('La répartition des attaques ne peut pas être nulle');
+  }
+  state[team] = { ...state[team], tactic: { ...state[team].tactic, ...instructions } };
 }
 
 /** Remplacement entre deux points, selon les règles du set en cours. */

@@ -173,6 +173,14 @@ export interface OnCourt {
 
 export type TeamSide = 'home' | 'away';
 
+/** Message de l'entraîneur pendant un temps mort : rassurer (moral) ou secouer (forme). */
+export type TimeoutTalk = 'calm' | 'fire';
+
+/** Consignes modifiables en cours de match. */
+export type MatchInstructions = Partial<
+  Pick<Tactic, 'serveType' | 'serveTarget' | 'attackDistribution' | 'tempo' | 'receptionScheme'>
+>;
+
 /** Journal de simulation (MatchEvent du cadrage) : sert au rejeu, à la vue 2D et aux stats. */
 export type MatchEvent =
   | { type: 'setStart'; set: number; servingTeam: TeamSide }
@@ -240,7 +248,7 @@ export type MatchEvent =
       /** Nombre de touches d'attaque dans l'échange. */
       attacks: number;
     }
-  | { type: 'timeout'; set: number; team: TeamSide }
+  | { type: 'timeout'; set: number; team: TeamSide; talk?: TimeoutTalk }
   | { type: 'substitution'; set: number; team: TeamSide; out: string; in: string }
   | { type: 'setEnd'; set: number; winner: TeamSide; score: { home: number; away: number } }
   | { type: 'matchEnd'; winner: TeamSide; sets: { home: number; away: number } };

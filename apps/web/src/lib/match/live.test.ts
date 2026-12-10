@@ -81,3 +81,29 @@ describe('IA adverse', () => {
     expect(pointsConcededInARow(live.match, AI_SIDE)).toBe(0);
   });
 });
+
+describe('consignes et rythme', () => {
+  it('joue un set entier d’un coup', () => {
+    let live = startLive(setup());
+    live = liveReducer(live, { type: 'set' });
+    expect(live.match.set === 2 || live.match.winner).toBeTruthy();
+    expect(live.match.setScores).toHaveLength(1);
+    expect(live.lastRally).toBeUndefined();
+  });
+
+  it('applique une consigne au joueur, refuse une consigne invalide', () => {
+    let live = startLive(setup());
+    live = liveReducer(live, { type: 'instructions', instructions: { tempo: 'fast' } });
+    expect(live.match[PLAYER_SIDE].tactic.tempo).toBe('fast');
+    live = liveReducer(live, {
+      type: 'instructions',
+      instructions: { attackDistribution: { outside: 0, middle: 0, opposite: 0, back: 0 } },
+    });
+    expect(live.error).toMatch(/nulle/);
+  });
+
+  it('transmet le message du temps mort', () => {
+    const live = liveReducer(startLive(setup()), { type: 'timeout', talk: 'fire' });
+    expect(live.match.events.at(-1)).toMatchObject({ type: 'timeout', talk: 'fire' });
+  });
+});

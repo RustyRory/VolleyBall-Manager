@@ -1,17 +1,21 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { createRng } from '@vbm/engine';
 import type { MatchSetup, MatchState, Tactic, TeamSide } from '@vbm/engine';
 import {
   LEVELS,
   advanceRound,
+  applyTeamTalk,
   careerClub,
   careerLabel,
   careerLeague,
   createCareer,
   finishSeason,
   generateWorld,
+  hashSeed,
   level,
+  matchContext,
   matchSetup,
   nextMatch,
   playMyMatch,
@@ -21,9 +25,10 @@ import {
   standings,
   upgradeCareer,
 } from '@vbm/game';
-import type { Career, LevelId, SeasonSummary, TrainingPlan, World } from '@vbm/game';
+import type { Career, LevelId, NextMatch, SeasonSummary, TrainingPlan, World } from '@vbm/game';
 import { LiveMatchView } from '@/components/match/LiveMatchView';
 import { WorldSetupForm } from '@/components/world/WorldSetupForm';
+import { PreMatch } from './PreMatch';
 import { MedicalReport, SquadTable, TacticEditor, TrainingPanel, tacticError } from './TeamPanels';
 import { deleteCareer, listSaves, loadCareer, saveCareer } from '@/lib/career/storage';
 import type { SaveSummary } from '@/lib/career/storage';
@@ -33,7 +38,8 @@ type View =
   | { kind: 'setup' }
   | { kind: 'pick'; world: World }
   | { kind: 'hub' }
-  | { kind: 'match'; setup: MatchSetup; side: TeamSide };
+  | { kind: 'prematch'; next: NextMatch }
+  | { kind: 'match'; setup: MatchSetup; side: TeamSide; reaction: string };
 
 const button =
   'rounded bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-700 disabled:opacity-40';
@@ -143,11 +149,46 @@ export function CareerScreen() {
 
   if (!career) return null;
 
+  if (view.kind === 'prematch') {
+    return (
+      <PreMatch
+        career={career}
+        next={view.next}
+        onBack={() => setView({ kind: 'hub' })}
+        onStart={(talk) => {
+          const { next } = view;
+          const setup = matchSetup(career, next);
+          const opponent = career.world.clubs[next.opponent]!;
+          const rng = createRng(
+            hashSeed(career.world.seed, career.season.year, career.season.round, 'discours'),
+          );
+          const result = applyTeamTalk(
+            rng,
+            setup[next.side],
+            talk,
+            matchContext(careerClub(career).rating, opponent.rating),
+          );
+          setView({
+            kind: 'match',
+            setup: { ...setup, [next.side]: result.team },
+            side: next.side,
+            reaction: result.reaction,
+          });
+        }}
+      />
+    );
+  }
+
   if (view.kind === 'match') {
     return (
       <LiveMatchView
         setup={view.setup}
         playerSide={view.side}
+        banner={
+          <p className="rounded border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-800">
+            Vestiaire : {view.reaction}
+          </p>
+        }
         leaveLabel="Revenir sans jouer"
         onLeave={() => setView({ kind: 'hub' })}
         onFinished={(match: MatchState) => {
@@ -165,7 +206,7 @@ export function CareerScreen() {
       saveError={saveError}
       onPlay={() => {
         const next = nextMatch(career);
-        if (next) setView({ kind: 'match', setup: matchSetup(career, next), side: next.side });
+        if (next) setView({ kind: 'prematch', next });
       }}
       onSimulate={() => update(advanceRound)}
       onSimulateSeason={() =>
