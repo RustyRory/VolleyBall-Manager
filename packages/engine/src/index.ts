@@ -12,7 +12,14 @@ export { isMatchOver, isSetOver, isTieBreak, setTarget, standingPoints } from '.
 export { MatchRuleError, isFrontRow, onCourt, rotate, validateTactic } from './lineup';
 export type { Slots, TeamState } from './lineup';
 export { overallRating } from './skills';
-export { callTimeout, createMatch, makeSubstitution, playPoint, simulateMatch } from './match';
+export {
+  callTimeout,
+  createMatch,
+  makeSubstitution,
+  playPoint,
+  setInstructions,
+  simulateMatch,
+} from './match';
 export type { MatchResult, MatchSetup, MatchState, Score } from './match';
 export { matchMetrics, playerStats } from './stats';
 export type { MatchMetrics, PlayerMatchStats } from './stats';

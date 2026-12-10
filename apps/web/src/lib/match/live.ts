@@ -1,5 +1,19 @@
-import { MatchRuleError, callTimeout, createMatch, makeSubstitution, playPoint } from '@vbm/engine';
-import type { MatchEvent, MatchSetup, MatchState, TeamSide } from '@vbm/engine';
+import {
+  MatchRuleError,
+  callTimeout,
+  createMatch,
+  makeSubstitution,
+  playPoint,
+  setInstructions,
+} from '@vbm/engine';
+import type {
+  MatchEvent,
+  MatchInstructions,
+  MatchSetup,
+  MatchState,
+  TeamSide,
+  TimeoutTalk,
+} from '@vbm/engine';
 import { courtSnapshot } from '@vbm/match-view';
 import type { CourtSnapshot } from '@vbm/match-view';
 
@@ -32,7 +46,10 @@ export interface LiveMatch {
 export type LiveAction =
   | { type: 'point' }
   | { type: 'finish' }
-  | { type: 'timeout' }
+  /** Joue jusqu'à la fin du set en cours. */
+  | { type: 'set' }
+  | { type: 'timeout'; talk?: TimeoutTalk }
+  | { type: 'instructions'; instructions: MatchInstructions }
   | { type: 'substitution'; out: string; in: string }
   | { type: 'dismissError' };
 
@@ -60,8 +77,20 @@ export function liveReducer(live: LiveMatch, action: LiveAction): LiveMatch {
         }
         lastRally = undefined;
         break;
+      case 'set': {
+        const set = match.set;
+        while (!match.winner && match.set === set) {
+          playPoint(match);
+          aiDecisions(match, otherSide(live.playerSide));
+        }
+        lastRally = undefined;
+        break;
+      }
       case 'timeout':
-        callTimeout(match, live.playerSide);
+        callTimeout(match, live.playerSide, action.talk);
+        break;
+      case 'instructions':
+        setInstructions(match, live.playerSide, action.instructions);
         break;
       case 'substitution':
         makeSubstitution(match, live.playerSide, action.out, action.in);
@@ -100,5 +129,5 @@ export function aiDecisions(match: MatchState, aiSide: TeamSide = AI_SIDE): void
   const opponent = match.score[otherSide(aiSide)];
   const run = pointsConcededInARow(match, aiSide);
   const lateAndBehind = Math.max(own, opponent) >= 20 && opponent - own >= 2 && run >= 2;
-  if (run >= 3 || lateAndBehind) callTimeout(match, aiSide);
+  if (run >= 3 || lateAndBehind) callTimeout(match, aiSide, run >= 3 ? 'calm' : 'fire');
 }

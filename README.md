@@ -162,6 +162,24 @@ clubs restent générés à la volée depuis la graine.
   aussi, et la condition pèse sur les matchs via le moteur. Les anciennes sauvegardes sont mises à
   niveau au chargement (`upgradeCareer`).
 
+### Avant-match et match en direct
+
+- **Discours d'avant-match** (`packages/game/src/talk.ts`) : motiver, libérer de la pression, se
+  montrer exigeant ou insister sur la concentration. L'effet sur la forme et le moral, le temps du
+  match, dépend du contexte (favori, match serré, outsider) et du tempérament des joueurs ; la
+  réaction du vestiaire s'affiche en tête du match.
+- **Banc de touche** : temps mort pour rassurer (moral, souffle) ou secouer (forme) les joueurs
+  sur le terrain (`callTimeout(state, side, talk)`) ; remplacement en deux clics (qui sort, puis
+  qui entre, les joueurs du poste en tête).
+- **Consignes en direct** (`setInstructions`) : type de service, cible (tout le monde, le plus
+  faible, ou un joueur précis), répartition des attaques par préréglages, tempo, réception à 2, 3
+  ou 4. Elles valent pour le match, pas pour la tactique enregistrée.
+- **Suivi** : point par point (animé), set par set, ou résultat directement ; **affichage**
+  simple (score, terrain, banc, consignes, derniers échanges) ou complet (commentaire, statistiques,
+  état des joueurs). Les deux se changent pendant le match.
+- **Paramètres** (`/parametres`, `src/lib/settings/settings.ts`) : suivi, affichage et vitesse
+  par défaut, gardés dans le navigateur.
+
 ### Effectifs réalistes et blessures
 
 - **Gabarits selon le niveau** (`heightOffset`, moteur) : environ 15 cm de moins qu'en Pro A en
