@@ -28,6 +28,8 @@ interface SubstitutionRecord {
   starter: string;
   sub: string;
   returned: boolean;
+  /** Poste que tenait le titulaire, qu'il retrouve à son retour. */
+  starterRole?: Role;
 }
 
 /** État d'une équipe pendant un set : rotation, remplacements et temps morts. */
@@ -186,8 +188,32 @@ export function substitutionsUsed(state: TeamState): number {
 }
 
 /**
+ * Joueurs autorisés à remplacer `outId` (règles FIVB 15.6) : un remplaçant ne peut être remplacé
+ * que par le titulaire qu'il a remplacé ; un titulaire sorti puis revenu ne ressort plus ; un
+ * remplaçant n'entre qu'une fois par set, et le libéro n'entre jamais par un remplacement.
+ */
+export function eligibleSubstitutes(team: Team, state: TeamState, outId: string): string[] {
+  if (!state.slots.includes(outId)) return [];
+  const asSub = state.substitutions.find((s) => s.sub === outId && !s.returned);
+  if (asSub) return [asSub.starter];
+  if (state.substitutions.some((s) => s.starter === outId || s.sub === outId)) return [];
+  return team.players
+    .filter(
+      (p) =>
+        p.id !== team.tactic.libero &&
+        !state.slots.includes(p.id) &&
+        !state.substitutions.some((s) => s.sub === p.id || s.starter === p.id),
+    )
+    .map((p) => p.id);
+}
+
+/**
  * Remplacement réglementaire : un titulaire sort une fois et ne peut revenir qu'à sa place,
  * à la place de son remplaçant ; un remplaçant n'entre qu'une fois par set.
+ *
+ * Le joueur qui entre prend par défaut le poste de celui qui sort ; `role` permet de lui donner
+ * un autre poste (double changement passeur-pointu : le passeur qui entre derrière fait la passe).
+ * Un titulaire qui revient retrouve son poste.
  */
 export function substitute(
   team: Team,
@@ -195,6 +221,7 @@ export function substitute(
   outId: string,
   inId: string,
   rules: MatchRules,
+  role?: Role,
 ): void {
   const slot = state.slots.indexOf(outId);
   if (slot < 0) throw new MatchRuleError(`${outId} n'est pas sur le terrain`);
@@ -202,6 +229,7 @@ export function substitute(
   if (inId === team.tactic.libero) {
     throw new MatchRuleError('Le libéro ne peut pas entrer par un remplacement');
   }
+  if (role === 'libero') throw new MatchRuleError('Un remplaçant ne peut pas jouer libéro');
   if (state.slots.includes(inId)) throw new MatchRuleError(`${inId} est déjà sur le terrain`);
   if (substitutionsUsed(state) >= rules.substitutionsPerSet) {
     throw new MatchRuleError(
@@ -209,12 +237,15 @@ export function substitute(
     );
   }
 
+  const outRole = state.roles[outId] ?? 'outside';
+  let inRole: Role = role ?? outRole;
   const asSub = state.substitutions.find((s) => s.sub === outId && !s.returned);
   if (asSub) {
     if (asSub.starter !== inId) {
       throw new MatchRuleError(`${outId} ne peut être remplacé que par ${asSub.starter}`);
     }
     asSub.returned = true;
+    inRole = role ?? asSub.starterRole ?? outRole;
   } else {
     if (state.substitutions.some((s) => s.starter === outId)) {
       throw new MatchRuleError(`${outId} est déjà sorti une fois dans ce set`);
@@ -222,11 +253,11 @@ export function substitute(
     if (state.substitutions.some((s) => s.sub === inId || s.starter === inId)) {
       throw new MatchRuleError(`${inId} a déjà participé à un remplacement dans ce set`);
     }
-    state.substitutions.push({ starter: outId, sub: inId, returned: false });
+    state.substitutions.push({ starter: outId, sub: inId, returned: false, starterRole: outRole });
   }
 
   state.slots[slot] = inId;
-  state.roles[inId] = state.roles[outId] ?? 'outside';
+  state.roles[inId] = inRole;
   delete state.roles[outId];
   state.liberoReplaces = state.liberoReplaces.map((id) => (id === outId ? inId : id));
 }

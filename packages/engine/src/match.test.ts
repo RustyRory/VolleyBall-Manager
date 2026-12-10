@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { makeTeams } from './fixtures';
-import { MatchRuleError } from './lineup';
+import {
+  MatchRuleError,
+  eligibleSubstitutes,
+  isFrontRow,
+  onCourt,
+  pickSetter,
+  rotate,
+} from './lineup';
 import {
   callTimeout,
   createMatch,
   makeSubstitution,
+  makeSubstitutions,
   playPoint,
   setInstructions,
   simulateMatch,
@@ -185,5 +193,58 @@ describe('fatigue en match', () => {
     expect(f(starter)).toBeLessThan(20);
     expect(f(bench.id)).toBe(0);
     expect(h.players.find((p) => p.id === starter)!.condition).toBeUndefined();
+  });
+});
+
+describe('double changement passeur-pointu', () => {
+  it('fait passer le passeur entré derrière et attaquer le pointu entré devant, puis rétablit', () => {
+    const [h, a] = makeTeams(41);
+    const state = createMatch({ home: h, away: a, profile: MALE_PROFILE, seed: 41 });
+    const team = state.teams.home;
+    // Trois rotations : le passeur titulaire (h-1) passe devant, le pointu (h-10) derrière.
+    team.slots = rotate(rotate(rotate(team.slots)));
+    expect(isFrontRow((team.slots.indexOf('h-1') + 1) as 1)).toBe(true);
+    makeSubstitutions(state, 'home', [
+      { out: 'h-1', in: 'h-11', role: 'opposite' },
+      { out: 'h-10', in: 'h-2', role: 'setter' },
+    ]);
+    const court = onCourt(state.home, team, false, state.rules);
+    const setter = pickSetter(court, '5-1');
+    expect(setter.player.id).toBe('h-2');
+    expect(isFrontRow(setter.position)).toBe(false);
+    const front = court.filter((c) => isFrontRow(c.position) && c.role !== 'setter');
+    expect(front).toHaveLength(3);
+    expect(team.roles['h-11']).toBe('opposite');
+
+    // Retour : chacun retrouve son poste, et ne peut plus ressortir dans le set.
+    makeSubstitutions(state, 'home', [
+      { out: 'h-11', in: 'h-1' },
+      { out: 'h-2', in: 'h-10' },
+    ]);
+    expect(team.roles['h-1']).toBe('setter');
+    expect(team.roles['h-10']).toBe('opposite');
+    expect(eligibleSubstitutes(state.home, team, 'h-1')).toEqual([]);
+    expect(state.events.filter((e) => e.type === 'substitution')).toHaveLength(4);
+  });
+
+  it('n’accepte pour un remplaçant que le titulaire qu’il a remplacé', () => {
+    const [h, a] = makeTeams(42);
+    const state = createMatch({ home: h, away: a, profile: MALE_PROFILE, seed: 42 });
+    makeSubstitution(state, 'home', 'h-3', 'h-5');
+    expect(eligibleSubstitutes(state.home, state.teams.home, 'h-5')).toEqual(['h-3']);
+    expect(() => makeSubstitution(state, 'home', 'h-5', 'h-6')).toThrow(MatchRuleError);
+  });
+
+  it('annule tout le double changement si un des deux est illégal', () => {
+    const [h, a] = makeTeams(43);
+    const state = createMatch({ home: h, away: a, profile: MALE_PROFILE, seed: 43 });
+    const before = JSON.stringify(state.teams.home);
+    expect(() =>
+      makeSubstitutions(state, 'home', [
+        { out: 'h-1', in: 'h-11' },
+        { out: 'h-10', in: 'h-12' },
+      ]),
+    ).toThrow(MatchRuleError);
+    expect(JSON.stringify(state.teams.home)).toBe(before);
   });
 });

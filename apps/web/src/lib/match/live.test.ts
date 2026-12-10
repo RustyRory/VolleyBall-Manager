@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createFriendly } from './fixture';
-import { AI_SIDE, PLAYER_SIDE, liveReducer, pointsConcededInARow, startLive } from './live';
+import { onCourt, pickSetter } from '@vbm/engine';
+import {
+  AI_SIDE,
+  PLAYER_SIDE,
+  doubleSwitch,
+  liveReducer,
+  pointsConcededInARow,
+  startLive,
+} from './live';
 
 const setup = () => createFriendly({ gender: 'female', homeLevel: 12, awayLevel: 12, seed: 7 });
 
@@ -105,5 +113,39 @@ describe('consignes et rythme', () => {
   it('transmet le message du temps mort', () => {
     const live = liveReducer(startLive(setup()), { type: 'timeout', talk: 'fire' });
     expect(live.match.events.at(-1)).toMatchObject({ type: 'timeout', talk: 'fire' });
+  });
+});
+
+describe('double changement passeur-pointu', () => {
+  it('le propose quand le passeur est devant, puis le rétablit', () => {
+    let live = startLive(setup());
+    let offer = doubleSwitch(live.match, PLAYER_SIDE);
+    for (let i = 0; i < 60 && !offer; i += 1) {
+      live = liveReducer(live, { type: 'point' });
+      offer = doubleSwitch(live.match, PLAYER_SIDE);
+    }
+    expect(offer?.kind).toBe('switch');
+    const [toOpposite, toSetter] = offer!.changes;
+    live = liveReducer(live, { type: 'substitutions', changes: offer!.changes });
+    expect(live.error).toBeUndefined();
+    const state = live.match.teams[PLAYER_SIDE];
+    expect(state.roles[toOpposite!.in]).toBe('opposite');
+    expect(state.roles[toSetter!.in]).toBe('setter');
+    // Le passeur entré derrière fait la passe : trois attaquants au filet.
+    const court = onCourt(
+      live.match[PLAYER_SIDE],
+      state,
+      live.match.serving === PLAYER_SIDE,
+      live.match.rules,
+    );
+    expect(pickSetter(court, '5-1').player.id).toBe(toSetter!.in);
+
+    const back = doubleSwitch(live.match, PLAYER_SIDE);
+    expect(back?.kind).toBe('restore');
+    live = liveReducer(live, { type: 'substitutions', changes: back!.changes });
+    const after = live.match.teams[PLAYER_SIDE];
+    expect(after.slots).toContain(toOpposite!.out);
+    expect(after.roles[toOpposite!.out]).toBe('setter');
+    expect(after.roles[toSetter!.out]).toBe('opposite');
   });
 });

@@ -2,7 +2,10 @@ import {
   MatchRuleError,
   callTimeout,
   createMatch,
-  makeSubstitution,
+  eligibleSubstitutes,
+  isFrontRow,
+  makeSubstitutions,
+  overallRating,
   playPoint,
   setInstructions,
 } from '@vbm/engine';
@@ -11,6 +14,7 @@ import type {
   MatchInstructions,
   MatchSetup,
   MatchState,
+  Role,
   TeamSide,
   TimeoutTalk,
 } from '@vbm/engine';
@@ -51,7 +55,15 @@ export type LiveAction =
   | { type: 'timeout'; talk?: TimeoutTalk }
   | { type: 'instructions'; instructions: MatchInstructions }
   | { type: 'substitution'; out: string; in: string }
+  /** Plusieurs remplacements au même arrêt de jeu (double changement). */
+  | { type: 'substitutions'; changes: SubstitutionChange[] }
   | { type: 'dismissError' };
+
+export interface SubstitutionChange {
+  out: string;
+  in: string;
+  role?: Role;
+}
 
 export function startLive(setup: MatchSetup, playerSide: TeamSide = PLAYER_SIDE): LiveMatch {
   return { match: createMatch(setup), playerSide, error: undefined, lastRally: undefined };
@@ -93,7 +105,10 @@ export function liveReducer(live: LiveMatch, action: LiveAction): LiveMatch {
         setInstructions(match, live.playerSide, action.instructions);
         break;
       case 'substitution':
-        makeSubstitution(match, live.playerSide, action.out, action.in);
+        makeSubstitutions(match, live.playerSide, [{ out: action.out, in: action.in }]);
+        break;
+      case 'substitutions':
+        makeSubstitutions(match, live.playerSide, action.changes);
         break;
     }
   } catch (error) {
@@ -130,4 +145,62 @@ export function aiDecisions(match: MatchState, aiSide: TeamSide = AI_SIDE): void
   const run = pointsConcededInARow(match, aiSide);
   const lateAndBehind = Math.max(own, opponent) >= 20 && opponent - own >= 2 && run >= 2;
   if (run >= 3 || lateAndBehind) callTimeout(match, aiSide, run >= 3 ? 'calm' : 'fire');
+}
+
+/**
+ * Double changement passeur-pointu proposé quand le passeur est devant et le pointu derrière :
+ * un pointu remplaçant entre à la place du passeur (trois attaquants au filet) et un passeur
+ * remplaçant entre à la place du pointu, d'où il fait la passe. Ou, s'il est en cours, le retour
+ * des deux titulaires.
+ */
+export function doubleSwitch(
+  match: MatchState,
+  side: TeamSide,
+): { kind: 'switch' | 'restore'; changes: SubstitutionChange[] } | undefined {
+  const team = match[side];
+  const state = match.teams[side];
+  const left =
+    match.rules.substitutionsPerSet -
+    state.substitutions.reduce((n, s) => n + (s.returned ? 2 : 1), 0);
+  if (left < 2) return undefined;
+  const positionOf = (id: string) => (state.slots.indexOf(id) + 1) as 1 | 2 | 3 | 4 | 5 | 6;
+
+  const active = state.substitutions.filter((s) => !s.returned && state.slots.includes(s.sub));
+  const setterOut = active.find((s) => s.starterRole === 'setter');
+  const oppositeOut = active.find((s) => s.starterRole === 'opposite');
+  if (setterOut && oppositeOut) {
+    return {
+      kind: 'restore',
+      changes: [
+        { out: setterOut.sub, in: setterOut.starter },
+        { out: oppositeOut.sub, in: oppositeOut.starter },
+      ],
+    };
+  }
+
+  const setter = state.slots.find(
+    (id) => state.roles[id] === 'setter' && isFrontRow(positionOf(id)),
+  );
+  const opposite = state.slots.find(
+    (id) => state.roles[id] === 'opposite' && !isFrontRow(positionOf(id)),
+  );
+  if (!setter || !opposite) return undefined;
+  const best = (ids: string[], role: Role) =>
+    ids
+      .map((id) => team.players.find((p) => p.id === id)!)
+      .filter((p) => p.role === role || p.secondaryRoles?.includes(role))
+      .sort((a, b) => overallRating(b, role) - overallRating(a, role))[0];
+  const newOpposite = best(eligibleSubstitutes(team, state, setter), 'opposite');
+  const newSetter = best(
+    eligibleSubstitutes(team, state, opposite).filter((id) => id !== newOpposite?.id),
+    'setter',
+  );
+  if (!newOpposite || !newSetter) return undefined;
+  return {
+    kind: 'switch',
+    changes: [
+      { out: setter, in: newOpposite.id, role: 'opposite' },
+      { out: opposite, in: newSetter.id, role: 'setter' },
+    ],
+  };
 }

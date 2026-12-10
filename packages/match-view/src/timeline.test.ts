@@ -1,7 +1,7 @@
 import { MALE_PROFILE, createMatch, createRng, generateTeam, playPoint } from '@vbm/engine';
 import type { MatchState } from '@vbm/engine';
 import { describe, expect, it } from 'vitest';
-import { COURT_LENGTH, NET_X, formation, toSide } from './geometry';
+import { COURT_LENGTH, COURT_WIDTH, NET_X, formation, toSide } from './geometry';
 import { courtSnapshot } from './snapshot';
 import { buildRallyTimeline, sampleBall, samplePlayers } from './timeline';
 import type { RallyTimeline } from './timeline';
@@ -84,6 +84,50 @@ describe('buildRallyTimeline', () => {
         expect(sample.height).toBeGreaterThan(2.2);
       }
     }
+  });
+});
+
+describe('permutations', () => {
+  const match = newMatch(5);
+  const cases: { court: ReturnType<typeof courtSnapshot>; tl: RallyTimeline }[] = [];
+  for (let i = 0; i < 150 && !match.winner; i += 1) {
+    const court = courtSnapshot(match);
+    cases.push({ court, tl: buildRallyTimeline({ court, events: playPoint(match) }) });
+  }
+  const inCourt = (p: { x: number; y: number }) =>
+    p.x >= 0 && p.x <= COURT_LENGTH && p.y >= 0 && p.y <= COURT_WIDTH;
+
+  it('fait rentrer le serveur sur le terrain après son service', () => {
+    for (const { court, tl } of cases) {
+      const server = court[court.serving].find((s) => s.position === 1)!;
+      const p = samplePlayers(tl, 1500)[server.id]!;
+      expect(inCourt(p)).toBe(true);
+      expect(court.serving === 'home' ? p.x < NET_X : p.x > NET_X).toBe(true);
+    }
+  });
+
+  it('place le central avant au centre du filet pour contrer', () => {
+    for (const { court, tl } of cases) {
+      const middle = court[court.serving].find(
+        (s) => s.role === 'middle' && [2, 3, 4].includes(s.position),
+      );
+      if (!middle) continue;
+      const p = samplePlayers(tl, 1500)[middle.id]!;
+      expect(p.y).toBeCloseTo(COURT_WIDTH / 2, 0);
+      expect(Math.abs(p.x - NET_X)).toBeLessThan(1);
+    }
+  });
+
+  it('défend les ballons depuis l’intérieur du terrain', () => {
+    let digs = 0;
+    for (const { tl } of cases) {
+      for (const s of tl.ball) {
+        if (s.kind !== 'dig') continue;
+        digs += 1;
+        expect(inCourt(s.from)).toBe(true);
+      }
+    }
+    expect(digs).toBeGreaterThan(0);
   });
 });
 
