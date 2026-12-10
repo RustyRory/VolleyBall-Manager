@@ -67,7 +67,15 @@ export interface Career {
   ratingGap: number;
   /** Nouvelles de la dernière semaine : blessures, retours, changements de composition. */
   lastWeek?: WeekReport;
+  /**
+   * Semaines de préparation avant la reprise du championnat (0 = championnat en cours). La
+   * saison commence à l'intersaison : on s'entraîne plusieurs semaines avant la 1re journée.
+   */
+  preseason: number;
 }
+
+/** Durée de la préparation : du premier lundi d'août à la reprise, le dernier week-end de septembre. */
+export const PRESEASON_WEEKS = 7;
 
 export function createCareer(id: string, world: World, clubId: string): Career {
   if (!world.clubs[clubId]) throw new Error(`Club inconnu : ${clubId}`);
@@ -84,7 +92,21 @@ export function createCareer(id: string, world: World, clubId: string): Career {
     excused: [],
     day: 0,
     ratingGap: world.clubs[clubId]!.rating - squadRating(team),
+    preseason: PRESEASON_WEEKS,
   };
+}
+
+/** En préparation d'avant-saison : pas encore de match de championnat. */
+export function inPreseason(career: Career): boolean {
+  return career.preseason > 0;
+}
+
+/**
+ * Semaine en cours, comptée par rapport à la 1re journée : 1 pour la semaine de la 1re journée,
+ * 0 pour la dernière semaine de préparation, -6 pour la première (avec 7 semaines).
+ */
+export function currentWeek(career: Career): number {
+  return career.season.round - career.preseason;
 }
 
 /** Met à niveau une sauvegarde d'une version précédente (sans effectif propre). */
@@ -96,6 +118,7 @@ export function upgradeCareer(career: Career): Career {
     schedule: career.schedule ?? scheduleFromLegacy(career),
     excused: career.excused ?? [],
     day: career.day ?? 0,
+    preseason: career.preseason ?? 0,
     ratingGap: career.ratingGap ?? careerClub(career).rating - squadRating(team),
   };
 }
@@ -160,6 +183,7 @@ export interface NextMatch {
 
 /** Match du club pour la journée en cours, s'il en a un. */
 export function nextMatch(career: Career): NextMatch | undefined {
+  if (inPreseason(career)) return undefined;
   const { season } = career;
   const league = careerLeague(career);
   const list = season.fixtures[league.id] ?? [];
@@ -209,7 +233,8 @@ export function advanceDay(career: Career): Career {
   if (seasonOver(career.season)) return career;
   if (career.day >= MATCH_DAY) return playMatchDay(career);
   const { season } = career;
-  const rng = createRng(hashSeed(career.world.seed, season.year, season.round, 'jour', career.day));
+  const week = currentWeek(career);
+  const rng = createRng(hashSeed(career.world.seed, season.year, week, 'jour', career.day));
   const team = trainDay(rng, career.team, {
     session: career.schedule.sessions[career.day] ?? null,
     excused: new Set(career.excused),
@@ -226,21 +251,38 @@ export function advanceToMatchDay(career: Career): Career {
   return c;
 }
 
-/** Joue la journée (le match du club compris, s'il n'a pas été joué en direct), puis le week-end. */
+/**
+ * Joue la journée (le match du club compris, s'il n'a pas été joué en direct), puis le week-end.
+ * En préparation, termine simplement la semaine d'entraînement.
+ */
 export function advanceRound(career: Career): Career {
   return playMatchDay(advanceToMatchDay(career));
+}
+
+/** Enchaîne les semaines de préparation restantes, jusqu'à la semaine de la 1re journée. */
+export function skipPreseason(career: Career): Career {
+  let c = career;
+  while (inPreseason(c)) c = advanceRound(c);
+  return c;
 }
 
 function playMatchDay(career: Career): Career {
   if (seasonOver(career.season)) return career;
   const round = career.season.round;
-  const season = playRound(career.world, career.season, {
-    detailed: detailedLeagues(career),
-    teams: { [career.clubId]: career.team },
-  });
-  const mine = (season.fixtures[careerLeague(career).id] ?? []).find(
-    (f) => f.round === round && (f.home === career.clubId || f.away === career.clubId),
-  );
+  const preseason = inPreseason(career);
+  const week = currentWeek(career);
+  // En préparation, le samedi n'a pas de match : le week-end passe, et la semaine suivante.
+  const season = preseason
+    ? career.season
+    : playRound(career.world, career.season, {
+        detailed: detailedLeagues(career),
+        teams: { [career.clubId]: career.team },
+      });
+  const mine = preseason
+    ? undefined
+    : (season.fixtures[careerLeague(career).id] ?? []).find(
+        (f) => f.round === round && (f.home === career.clubId || f.away === career.clubId),
+      );
   const won = mine?.result
     ? mine.home === career.clubId
       ? mine.result.sets.home > mine.result.sets.away
@@ -249,13 +291,13 @@ function playMatchDay(career: Career): Career {
   const { startingSix, libero } = career.team.tactic;
   const played = new Set<string>(mine ? [...startingSix, ...(libero ? [libero] : [])] : []);
   const rested = weekend(
-    createRng(hashSeed(career.world.seed, season.year, round, 'semaine')),
+    createRng(hashSeed(career.world.seed, season.year, week, 'semaine')),
     career.team,
     { played, won },
   );
   const excused = new Set(career.excused);
   const medical = injuryWeek(
-    createRng(hashSeed(career.world.seed, season.year, round, 'blessures')),
+    createRng(hashSeed(career.world.seed, season.year, week, 'blessures')),
     rested,
     { trainingRisk: (p) => trainingRisk(career.schedule, excused.has(p.id)), played },
   );
@@ -265,7 +307,14 @@ function playMatchDay(career: Career): Career {
     recovered: medical.recovered,
     replaced,
   };
-  return { ...career, season, team, lastWeek, day: 0 };
+  return {
+    ...career,
+    season,
+    team,
+    lastWeek,
+    day: 0,
+    preseason: Math.max(0, career.preseason - (preseason ? 1 : 0)),
+  };
 }
 
 /** Clôt la saison : bilan du club, montées et relégations, nouvelle saison. */
@@ -312,6 +361,7 @@ export function finishSeason(career: Career): Career {
     lastWeek: { injured: [], recovered: [], replaced: [] },
     day: 0,
     season: createSeason(world),
+    preseason: PRESEASON_WEEKS,
     history: [...career.history, summary],
     lastMoves: end.moves,
   };

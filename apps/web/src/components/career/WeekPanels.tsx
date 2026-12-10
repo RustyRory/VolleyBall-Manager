@@ -10,6 +10,8 @@ import {
   TRAINING_ATTRIBUTES,
   TRAINING_LABEL,
   WEEKDAYS,
+  currentWeek,
+  inPreseason,
   dayDate,
   weeklyLoad,
 } from '@vbm/game';
@@ -76,14 +78,16 @@ export function WeekStrip({ career, hasMatch }: { career: Career; hasMatch: bool
   return (
     <ol className="grid grid-cols-7 gap-1 text-center text-xs">
       {WEEKDAYS.map((label, i) => {
-        const date = dayDate(season.year, season.round, i);
+        const date = dayDate(season.year, currentWeek(career), i);
         const content =
           i < MATCH_DAY
             ? sessionShort(schedule.sessions[i])
             : i === MATCH_DAY
               ? hasMatch
                 ? 'Match'
-                : '—'
+                : inPreseason(career)
+                  ? 'Repos'
+                  : '—'
               : 'Repos';
         const session = i < MATCH_DAY ? schedule.sessions[i] : null;
         return (

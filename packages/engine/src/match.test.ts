@@ -196,6 +196,18 @@ describe('fatigue en match', () => {
   });
 });
 
+describe('remplaçants blessés', () => {
+  it('ne fait pas entrer un joueur blessé', () => {
+    const [h, a] = makeTeams(43);
+    const hurt = h.players.find((p) => p.id === 'h-11')!;
+    hurt.injury = { label: 'Entorse', weeks: 2 };
+    const state = createMatch({ home: h, away: a, profile: MALE_PROFILE, seed: 43 });
+    const out = state.teams.home.slots[0]!;
+    expect(eligibleSubstitutes(state.home, state.teams.home, out)).not.toContain('h-11');
+    expect(() => makeSubstitution(state, 'home', out, 'h-11')).toThrow(/blessé/);
+  });
+});
+
 describe('double changement passeur-pointu', () => {
   it('fait passer le passeur entré derrière et attaquer le pointu entré devant, puis rétablit', () => {
     const [h, a] = makeTeams(41);

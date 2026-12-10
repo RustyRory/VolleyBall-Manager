@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import type { ReactNode } from 'react';
 import { eligibleSubstitutes, overallRating, playerStats } from '@vbm/engine';
-import { buildRallyTimeline, courtSnapshot, formation } from '@vbm/match-view';
+import { buildRallyTimeline, courtSnapshot, endsSwitched, formation } from '@vbm/match-view';
 import type {
   AttackDistribution,
   MatchInstructions,
@@ -222,6 +222,7 @@ export function LiveMatchView({
           timeline={timeline}
           speed={factor}
           rest={rest}
+          flipped={endsSwitched(match)}
         />
       )}
 

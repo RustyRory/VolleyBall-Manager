@@ -3,6 +3,8 @@ import { createFriendly } from './fixture';
 import { onCourt, pickSetter } from '@vbm/engine';
 import {
   AI_SIDE,
+  AI_TIRED,
+  aiDecisions,
   PLAYER_SIDE,
   doubleSwitch,
   liveReducer,
@@ -147,5 +149,38 @@ describe('double changement passeur-pointu', () => {
     expect(after.slots).toContain(toOpposite!.out);
     expect(after.roles[toOpposite!.out]).toBe('setter');
     expect(after.roles[toSetter!.out]).toBe('opposite');
+  });
+});
+
+describe('remplacements de l’IA', () => {
+  it('fait souffler un joueur épuisé avec un remplaçant du même poste', () => {
+    const live = startLive(setup());
+    const match = structuredClone(live.match);
+    const team = match[AI_SIDE];
+    const state = match.teams[AI_SIDE];
+    const out = state.slots.find((id) => state.roles[id] === 'outside')!;
+    const tired = team.players.find((p) => p.id === out)!;
+    tired.condition = { form: 10, morale: 10, fatigue: AI_TIRED + 15 };
+    // Un réceptionneur-attaquant du banc, frais et du même niveau.
+    const bench = team.players.find(
+      (p) => p.role === 'outside' && !state.slots.includes(p.id) && p.id !== team.tactic.libero,
+    )!;
+    bench.attributes = { ...tired.attributes };
+    delete bench.injury;
+    bench.condition = { form: 10, morale: 10, fatigue: 0 };
+    aiDecisions(match, AI_SIDE);
+    expect(state.slots).not.toContain(out);
+    const sub = state.substitutions[0]!;
+    expect(sub.starter).toBe(out);
+    expect(team.players.find((p) => p.id === sub.sub)?.role).toBe('outside');
+    // Pas de nouveau changement tant que personne d’autre n’est épuisé.
+    aiDecisions(match, AI_SIDE);
+    expect(state.substitutions).toHaveLength(1);
+  });
+
+  it('tente le double changement en fin de set serré, dans les règles', () => {
+    const done = liveReducer(startLive(setup()), { type: 'finish' });
+    const subs = done.match.events.filter((e) => e.type === 'substitution' && e.team === AI_SIDE);
+    expect(subs.length).toBeGreaterThan(0);
   });
 });

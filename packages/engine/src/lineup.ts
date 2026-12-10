@@ -201,6 +201,7 @@ export function eligibleSubstitutes(team: Team, state: TeamState, outId: string)
     .filter(
       (p) =>
         p.id !== team.tactic.libero &&
+        !p.injury &&
         !state.slots.includes(p.id) &&
         !state.substitutions.some((s) => s.sub === p.id || s.starter === p.id),
     )
@@ -225,7 +226,8 @@ export function substitute(
 ): void {
   const slot = state.slots.indexOf(outId);
   if (slot < 0) throw new MatchRuleError(`${outId} n'est pas sur le terrain`);
-  findPlayer(team, inId);
+  const incoming = findPlayer(team, inId);
+  if (incoming.injury) throw new MatchRuleError(`${incoming.name} est blessé`);
   if (inId === team.tactic.libero) {
     throw new MatchRuleError('Le libéro ne peut pas entrer par un remplacement');
   }

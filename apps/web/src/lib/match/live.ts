@@ -138,6 +138,33 @@ export function pointsConcededInARow(match: MatchState, side: TeamSide): number 
  */
 export function aiDecisions(match: MatchState, aiSide: TeamSide = AI_SIDE): void {
   if (match.winner) return;
+  aiTimeout(match, aiSide);
+  if (!aiDoubleSwitch(match, aiSide)) aiSubstitution(match, aiSide);
+}
+
+/**
+ * Double changement de l'IA en fin de set serré (trois attaquants au filet), puis retour des
+ * titulaires quand le passeur entré passe à son tour devant.
+ */
+function aiDoubleSwitch(match: MatchState, aiSide: TeamSide): boolean {
+  const offer = doubleSwitch(match, aiSide);
+  if (!offer) return false;
+  const state = match.teams[aiSide];
+  if (offer.kind === 'restore') {
+    const subSetter = state.substitutions.find(
+      (s) => !s.returned && s.starterRole === 'opposite' && state.slots.includes(s.sub),
+    )?.sub;
+    const position = subSetter ? state.slots.indexOf(subSetter) + 1 : 0;
+    if (!position || !isFrontRow(position as 1)) return false;
+  } else {
+    const { home, away } = match.score;
+    if (Math.max(home, away) < AI_DOUBLE_SWITCH_FROM || Math.abs(home - away) > 4) return false;
+  }
+  makeSubstitutions(match, aiSide, offer.changes);
+  return true;
+}
+
+function aiTimeout(match: MatchState, aiSide: TeamSide): void {
   const team = match.teams[aiSide];
   if (team.timeoutsUsed >= match.rules.timeoutsPerSet) return;
   const own = match.score[aiSide];
@@ -145,6 +172,47 @@ export function aiDecisions(match: MatchState, aiSide: TeamSide = AI_SIDE): void
   const run = pointsConcededInARow(match, aiSide);
   const lateAndBehind = Math.max(own, opponent) >= 20 && opponent - own >= 2 && run >= 2;
   if (run >= 3 || lateAndBehind) callTimeout(match, aiSide, run >= 3 ? 'calm' : 'fire');
+}
+
+/** Fatigue à partir de laquelle l'IA cherche à faire souffler un joueur. */
+export const AI_TIRED = 40;
+/** Score à partir duquel l'IA tente le double changement dans un set serré. */
+export const AI_DOUBLE_SWITCH_FROM = 16;
+/** Effet de la fatigue sur le niveau, comme dans le moteur (-15 % à 100 de fatigue). */
+const effective = (rating: number, fatigue: number) => rating * (1 - 0.0015 * fatigue);
+
+/**
+ * L'IA fait souffler un joueur épuisé quand un remplaçant du même poste, plus frais et presque
+ * aussi bon, peut entrer. Un changement au plus par arrêt de jeu, dans les règles du set.
+ */
+function aiSubstitution(match: MatchState, aiSide: TeamSide): void {
+  const team = match[aiSide];
+  const state = match.teams[aiSide];
+  const used = state.substitutions.reduce((n, s) => n + (s.returned ? 2 : 1), 0);
+  if (used >= match.rules.substitutionsPerSet) return;
+  const fatigue = (id: string) => team.players.find((p) => p.id === id)?.condition?.fatigue ?? 0;
+  const tired = [...state.slots]
+    .filter((id) => id !== team.tactic.libero && fatigue(id) >= AI_TIRED)
+    .sort((a, b) => fatigue(b) - fatigue(a));
+  for (const out of tired) {
+    const role = state.roles[out] ?? team.players.find((p) => p.id === out)?.role;
+    const player = team.players.find((p) => p.id === out);
+    if (!role || !player) continue;
+    const level = overallRating(player, role);
+    const candidate = eligibleSubstitutes(team, state, out)
+      .map((id) => team.players.find((p) => p.id === id)!)
+      .filter(
+        (p) =>
+          !p.injury &&
+          effective(overallRating(p, role), p.condition?.fatigue ?? 0) >=
+            effective(level, fatigue(out)) + 0.2,
+      )
+      .sort((a, b) => overallRating(b, role) - overallRating(a, role))[0];
+    if (candidate) {
+      makeSubstitutions(match, aiSide, [{ out, in: candidate.id }]);
+      return;
+    }
+  }
 }
 
 /**

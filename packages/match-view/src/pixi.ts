@@ -24,6 +24,8 @@ export interface MatchView {
   play(timeline: RallyTimeline, speed: number): void;
   /** Places de repos entre deux échanges (rotation, remplacements). */
   setRest(positions: Record<string, Point>): void;
+  /** Côtés inversés : l'équipe à domicile joue à droite (changement de côté entre les sets). */
+  setFlipped(flipped: boolean): void;
   destroy(): void;
 }
 
@@ -88,6 +90,9 @@ export async function createMatchView(
 
   let ppm = 1;
   const px = (p: Point) => ({ x: (p.x + MARGIN_X) * ppm, y: (p.y + MARGIN_Y) * ppm });
+  let flipped = false;
+  /** Position à l'écran d'un joueur ou de la balle, côtés inversés compris. */
+  const onScreen = (p: Point) => px(flipped ? { x: COURT_LENGTH - p.x, y: COURT_WIDTH - p.y } : p);
 
   const pawns = new Map<string, Pawn>();
   for (const entry of roster) {
@@ -159,7 +164,7 @@ export async function createMatchView(
     ball.clear();
     shadow.clear();
     if (!point) return;
-    const p = px(point);
+    const p = onScreen(point);
     const r = (0.16 + 0.025 * height) * ppm;
     shadow.ellipse(p.x, p.y, 0.2 * ppm, 0.11 * ppm).fill({ color: COLORS.shadow, alpha: 0.35 });
     // La hauteur se lit par le décalage avec l'ombre.
@@ -178,7 +183,7 @@ export async function createMatchView(
       pawn.node.visible = p !== undefined;
       if (!p) continue;
       pawn.at = p;
-      const s = px(p);
+      const s = onScreen(p);
       pawn.node.position.set(s.x, s.y);
       pawn.ring.visible = id === highlight;
     }
@@ -218,6 +223,9 @@ export async function createMatchView(
     },
     setRest(positions) {
       rest = positions;
+    },
+    setFlipped(value) {
+      flipped = value;
     },
     destroy() {
       app.renderer.off('resize', layout);
