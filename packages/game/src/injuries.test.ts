@@ -7,7 +7,6 @@ import { seasonOver } from './season';
 import { generateWorld } from './world';
 
 const team = generateTeam(createRng(3), { id: 'c', name: 'Club', gender: 'male', level: 10 });
-const normal = { focus: 'attack', intensity: 'normal' } as const;
 const hurt = (t: Team, id: string, weeks = 3): Team => ({
   ...t,
   players: t.players.map((p) => (p.id === id ? { ...p, injury: { label: 'Entorse', weeks } } : p)),
@@ -17,12 +16,10 @@ describe('blessures', () => {
   it('sont plus probables en match, fatigué et à l’entraînement intense', () => {
     const p = team.players[0]!;
     const tired = { ...p, condition: { form: 10, fatigue: 80, morale: 10 } };
-    expect(injuryChance(p, normal, true)).toBeGreaterThan(injuryChance(p, normal, false));
-    expect(injuryChance(tired, normal, false)).toBeGreaterThan(injuryChance(p, normal, false));
-    expect(injuryChance(p, { focus: 'attack', intensity: 'intense' }, false)).toBeGreaterThan(
-      injuryChance(p, normal, false),
-    );
-    expect(injuryChance(p, { focus: 'rest', intensity: 'normal' }, false)).toBe(0);
+    expect(injuryChance(p, 1, true)).toBeGreaterThan(injuryChance(p, 1, false));
+    expect(injuryChance(tired, 1, false)).toBeGreaterThan(injuryChance(p, 1, false));
+    expect(injuryChance(p, 2.5, false)).toBeGreaterThan(injuryChance(p, 1, false));
+    expect(injuryChance(p, 0, false)).toBe(0);
   });
 
   it('arrivent quelques fois par saison, et guérissent', () => {
@@ -31,7 +28,7 @@ describe('blessures', () => {
     let injuries = 0;
     let recoveries = 0;
     for (let w = 0; w < 22 * 20; w += 1) {
-      const week = injuryWeek(createRng(w), t, { plan: normal, played });
+      const week = injuryWeek(createRng(w), t, { trainingRisk: () => 1, played });
       injuries += week.injured.length;
       recoveries += week.recovered.length;
       t = week.team;

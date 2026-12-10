@@ -13,39 +13,24 @@ import type {
   Team,
   Tempo,
 } from '@vbm/engine';
-import {
-  INTENSITY_LABEL,
-  TRAINING_ATTRIBUTES,
-  TRAINING_LABEL,
-  autoLineup,
-  teamRating,
-} from '@vbm/game';
-import type { TrainingFocus, TrainingIntensity, TrainingPlan, WeekReport } from '@vbm/game';
+import { autoLineup, teamRating } from '@vbm/game';
+import type { WeekReport } from '@vbm/game';
 import { ROLE_LABEL, ROLE_SHORT } from '@/components/match/labels';
 
 const card = 'flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800';
 const select =
   'rounded border border-zinc-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700';
 
-const ATTRIBUTE_LABEL: Record<string, string> = {
-  servePower: 'Service puissance',
-  serveAccuracy: 'Service précision',
-  reception: 'Réception',
-  setting: 'Passe',
-  attack: 'Attaque',
-  block: 'Contre',
-  dig: 'Défense',
-  forearmPass: 'Manchette',
-  jump: 'Détente',
-  speed: 'Vitesse',
-  stamina: 'Endurance',
-  strength: 'Force',
-  decisions: 'Décisions',
-  gameReading: 'Lecture du jeu',
-};
-
 /** Barre d'état de 0 à 100 %. */
-function Gauge({ value, max, invert = false }: { value: number; max: number; invert?: boolean }) {
+export function Gauge({
+  value,
+  max,
+  invert = false,
+}: {
+  value: number;
+  max: number;
+  invert?: boolean;
+}) {
   const ratio = Math.max(0, Math.min(1, value / max));
   const good = invert ? 1 - ratio : ratio;
   const color = good > 0.6 ? 'bg-emerald-500' : good > 0.35 ? 'bg-amber-500' : 'bg-red-500';
@@ -512,61 +497,4 @@ function lineupWarnings(tactic: Tactic, roleOf: (id: string) => Role): string[] 
 /** Garde la logique de validation de la tactique côté jeu, et renvoie un message lisible. */
 export function tacticError(error: unknown): string {
   return error instanceof MatchRuleError ? error.message : 'Tactique invalide.';
-}
-
-export function TrainingPanel({
-  plan,
-  onChange,
-}: {
-  plan: TrainingPlan;
-  onChange: (plan: TrainingPlan) => void;
-}) {
-  const focuses = Object.keys(TRAINING_LABEL) as TrainingFocus[];
-  const intensities = Object.keys(INTENSITY_LABEL) as TrainingIntensity[];
-  return (
-    <section className={card}>
-      <h2 className="font-medium">Entraînement de la semaine</h2>
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        Appliqué après chaque journée. Un thème fait progresser ses attributs, plus lentement près
-        du maximum ; l’intensité accélère la progression mais fatigue, et la fatigue pèse sur les
-        matchs.
-      </p>
-      <fieldset className="grid gap-2 sm:grid-cols-4">
-        <legend className="mb-1 text-sm font-medium">Thème</legend>
-        {focuses.map((f) => (
-          <label key={f} className="flex items-start gap-2 text-sm">
-            <input
-              type="radio"
-              name="focus"
-              checked={plan.focus === f}
-              onChange={() => onChange({ ...plan, focus: f })}
-            />
-            <span>
-              {TRAINING_LABEL[f]}
-              <span className="block text-xs text-zinc-500">
-                {f === 'rest'
-                  ? 'Récupération'
-                  : TRAINING_ATTRIBUTES[f].map((a) => ATTRIBUTE_LABEL[a] ?? a).join(', ')}
-              </span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className="flex flex-wrap gap-4">
-        <legend className="mb-1 text-sm font-medium">Intensité</legend>
-        {intensities.map((i) => (
-          <label key={i} className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="intensity"
-              checked={plan.intensity === i}
-              disabled={plan.focus === 'rest'}
-              onChange={() => onChange({ ...plan, intensity: i })}
-            />
-            {INTENSITY_LABEL[i]}
-          </label>
-        ))}
-      </fieldset>
-    </section>
-  );
 }

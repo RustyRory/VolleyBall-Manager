@@ -2,6 +2,7 @@ import { simulateMatch } from '@vbm/engine';
 import { describe, expect, it } from 'vitest';
 import {
   advanceRound,
+  advanceToMatchDay,
   careerLeague,
   createCareer,
   finishSeason,
@@ -27,7 +28,8 @@ describe('carrière', () => {
   });
 
   it('joue le même match en direct que la simulation de la journée', () => {
-    const career = fresh();
+    // Le match en direct se joue le samedi, après les séances de la semaine.
+    const career = advanceToMatchDay(fresh());
     const next = nextMatch(career)!;
     const live = simulateMatch(matchSetup(career, next));
     const played = playMyMatch(career, { sets: live.sets, setScores: live.setScores });

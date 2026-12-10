@@ -5,8 +5,12 @@ import { createRng } from '@vbm/engine';
 import type { MatchSetup, MatchState, Tactic, TeamSide } from '@vbm/engine';
 import {
   LEVELS,
+  MATCH_DAY,
+  advanceDay,
   advanceRound,
+  advanceToMatchDay,
   applyTeamTalk,
+  dayDate,
   careerClub,
   careerLabel,
   careerLeague,
@@ -21,15 +25,17 @@ import {
   playMyMatch,
   seasonOver,
   setTactic,
-  setTraining,
+  setExcused,
+  setSchedule,
   standings,
   upgradeCareer,
 } from '@vbm/game';
-import type { Career, LevelId, NextMatch, SeasonSummary, TrainingPlan, World } from '@vbm/game';
+import type { Career, LevelId, NextMatch, SeasonSummary, WeekSchedule, World } from '@vbm/game';
 import { LiveMatchView } from '@/components/match/LiveMatchView';
 import { WorldSetupForm } from '@/components/world/WorldSetupForm';
 import { PreMatch } from './PreMatch';
-import { MedicalReport, SquadTable, TacticEditor, TrainingPanel, tacticError } from './TeamPanels';
+import { MedicalReport, SquadTable, TacticEditor, tacticError } from './TeamPanels';
+import { WeekPlanner, WeekStrip, formatDay } from './WeekPanels';
 import { deleteCareer, listSaves, loadCareer, saveCareer } from '@/lib/career/storage';
 import type { SaveSummary } from '@/lib/career/storage';
 
@@ -227,7 +233,10 @@ export function CareerScreen() {
         persist(next);
         return undefined;
       }}
-      onTraining={(plan) => persist(setTraining(career, plan))}
+      onSchedule={(schedule) => persist(setSchedule(career, schedule))}
+      onExcuse={(id, excused) => persist(setExcused(career, id, excused))}
+      onNextDay={() => update(advanceDay)}
+      onToMatchDay={() => update(advanceToMatchDay)}
       onQuit={() => {
         setCareer(null);
         setView({ kind: 'menu' });
@@ -456,7 +465,10 @@ function Hub({
   onSimulateSeason,
   onFinishSeason,
   onTactic,
-  onTraining,
+  onSchedule,
+  onExcuse,
+  onNextDay,
+  onToMatchDay,
   onQuit,
 }: {
   career: Career;
@@ -467,7 +479,10 @@ function Hub({
   onSimulateSeason: () => void;
   onFinishSeason: () => void;
   onTactic: (tactic: Tactic) => string | undefined;
-  onTraining: (plan: TrainingPlan) => void;
+  onSchedule: (schedule: WeekSchedule) => void;
+  onExcuse: (playerId: string, excused: boolean) => void;
+  onNextDay: () => void;
+  onToMatchDay: () => void;
   onQuit: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('club');
@@ -476,6 +491,8 @@ function Hub({
   const league = careerLeague(career);
   const next = nextMatch(career);
   const over = seasonOver(season);
+  const today = dayDate(season.year, season.round, career.day);
+  const matchDay = career.day >= MATCH_DAY;
   const table = useMemo(() => standings(world, season, league.id), [world, season, league.id]);
   const position = table.findIndex((r) => r.club === club.id) + 1;
   const name = (id: string) => world.clubs[id]?.name ?? id;
@@ -548,49 +565,61 @@ function Hub({
               Montées, relégations et saison suivante
             </button>
           </>
-        ) : next ? (
-          <>
-            <h2 className="font-medium">Journée {season.round}</h2>
-            <p>
-              {next.side === 'home' ? 'À domicile contre ' : 'À l’extérieur, chez '}
-              <strong>{name(next.opponent)}</strong>{' '}
-              <span className="text-sm text-zinc-500">
-                (<Rank n={table.findIndex((r) => r.club === next.opponent) + 1} />, niveau{' '}
-                {world.clubs[next.opponent]?.rating.toFixed(1)} contre {club.rating.toFixed(1)})
-              </span>
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={busy} onClick={onPlay} className={button}>
-                Jouer le match
-              </button>
-              <button type="button" disabled={busy} onClick={onSimulate} className={secondary}>
-                Simuler le match
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onSimulateSeason}
-                className={secondary}
-              >
-                Simuler la fin de saison
-              </button>
-            </div>
-          </>
         ) : (
           <>
-            <h2 className="font-medium">Journée {season.round}</h2>
-            <p className="text-sm">Pas de match cette journée : ta poule a fini sa saison.</p>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-medium first-letter:uppercase">{formatDay(today)}</h2>
+              <span className="text-sm text-zinc-500">Journée {season.round}</span>
+            </div>
+            {next ? (
+              <p>
+                Samedi : {next.side === 'home' ? 'à domicile contre ' : 'à l’extérieur, chez '}
+                <strong>{name(next.opponent)}</strong>{' '}
+                <span className="text-sm text-zinc-500">
+                  (<Rank n={table.findIndex((r) => r.club === next.opponent) + 1} />, niveau{' '}
+                  {world.clubs[next.opponent]?.rating.toFixed(1)} contre {club.rating.toFixed(1)})
+                </span>
+              </p>
+            ) : (
+              <p className="text-sm">Pas de match ce week-end : ta poule a fini sa saison.</p>
+            )}
+            <WeekStrip career={career} hasMatch={!!next} />
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={busy} onClick={onSimulate} className={button}>
-                Journée suivante
-              </button>
+              {matchDay && next ? (
+                <>
+                  <button type="button" disabled={busy} onClick={onPlay} className={button}>
+                    Jouer le match
+                  </button>
+                  <button type="button" disabled={busy} onClick={onSimulate} className={secondary}>
+                    Simuler le match
+                  </button>
+                </>
+              ) : matchDay ? (
+                <button type="button" disabled={busy} onClick={onSimulate} className={button}>
+                  Semaine suivante
+                </button>
+              ) : (
+                <>
+                  <button type="button" disabled={busy} onClick={onNextDay} className={button}>
+                    Jour suivant
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={onToMatchDay}
+                    className={secondary}
+                  >
+                    Aller au samedi
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 disabled={busy}
                 onClick={onSimulateSeason}
                 className={secondary}
               >
-                Aller à la fin de saison
+                {next ? 'Simuler la fin de saison' : 'Aller à la fin de saison'}
               </button>
             </div>
           </>
@@ -623,7 +652,15 @@ function Hub({
 
       {tab === 'squad' && <SquadTable team={career.team} />}
       {tab === 'tactic' && <TacticEditor team={career.team} onSave={onTactic} />}
-      {tab === 'training' && <TrainingPanel plan={career.training} onChange={onTraining} />}
+      {tab === 'training' && (
+        <WeekPlanner
+          team={career.team}
+          schedule={career.schedule}
+          excused={career.excused}
+          onChange={onSchedule}
+          onExcuse={onExcuse}
+        />
+      )}
 
       {tab === 'club' && (
         <>

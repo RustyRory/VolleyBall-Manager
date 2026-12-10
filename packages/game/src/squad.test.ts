@@ -1,7 +1,7 @@
 import { MatchRuleError, createRng, generateTeam, validateTactic } from '@vbm/engine';
 import { describe, expect, it } from 'vitest';
-import { advanceRound, createCareer, setTactic, setTraining } from './career';
-import { TRAINING_ATTRIBUTES, autoLineup, teamRating, trainWeek } from './squad';
+import { advanceRound, createCareer, setSchedule, setTactic } from './career';
+import { autoLineup, teamRating } from './squad';
 import { generateWorld } from './world';
 
 const team = generateTeam(createRng(4), { id: 't', name: 'Test', gender: 'female', level: 11 });
@@ -28,43 +28,6 @@ describe('autoLineup', () => {
   });
 });
 
-describe('trainWeek', () => {
-  const run = (plan: Parameters<typeof trainWeek>[2]['plan'], weeks: number) => {
-    let t = team;
-    const rng = createRng(9);
-    for (let i = 0; i < weeks; i += 1) {
-      t = trainWeek(rng, t, { plan, played: new Set(t.tactic.startingSix), won: i % 2 === 0 });
-    }
-    return t;
-  };
-  it('fait progresser les attributs travaillés, pas les autres', () => {
-    const trained = run({ focus: 'serve', intensity: 'normal' }, 20);
-    const serve = TRAINING_ATTRIBUTES.serve;
-    const perPlayer = (sum(trained, serve) - sum(team, serve)) / team.players.length / serve.length;
-    expect(perPlayer).toBeGreaterThan(0.6);
-    expect(perPlayer).toBeLessThan(2);
-    expect(sum(trained, ['block'])).toBe(sum(team, ['block']));
-  });
-
-  it("fatigue plus en intense qu'au repos", () => {
-    const fatigue = (t: typeof team) =>
-      t.players.reduce((a, p) => a + (p.condition?.fatigue ?? 0), 0) / t.players.length;
-    expect(fatigue(run({ focus: 'attack', intensity: 'intense' }, 6))).toBeGreaterThan(
-      fatigue(run({ focus: 'rest', intensity: 'normal' }, 6)) + 10,
-    );
-  });
-
-  it('garde des valeurs dans les bornes', () => {
-    const t = run({ focus: 'physical', intensity: 'intense' }, 60);
-    for (const p of t.players) {
-      for (const v of Object.values(p.attributes))
-        expect(v).toBeLessThanOrEqual(p.attributes.height > 20 ? 250 : 20);
-      expect(p.condition!.fatigue).toBeLessThanOrEqual(100);
-      expect(p.condition!.form).toBeGreaterThanOrEqual(1);
-    }
-  });
-});
-
 describe('carrière : tactique et entraînement', () => {
   const world = generateWorld({ seed: 2, gender: 'female' });
   const clubId = world.leagues['N2-A']!.clubs[0]!;
@@ -80,9 +43,10 @@ describe('carrière : tactique et entraînement', () => {
   });
 
   it("applique l'entraînement à chaque journée", () => {
-    let career = setTraining(createCareer('x', world, clubId), {
-      focus: 'block',
-      intensity: 'intense',
+    const block = { kind: 'technical', focus: 'block', intensity: 'intense' } as const;
+    let career = setSchedule(createCareer('x', world, clubId), {
+      sessions: [block, null, block, null, block],
+      talk: 'none',
     });
     career = setTactic(career, autoLineup(career.team, '6-2'));
     const before = sum(career.team, ['block']);

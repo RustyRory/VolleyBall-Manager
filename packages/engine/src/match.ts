@@ -106,12 +106,16 @@ export function playPoint(state: MatchState): MatchEvent[] {
     team: state[s],
     court: onCourt(state[s], state.teams[s], s === state.serving, state.rules),
   });
+  const serving = side(state.serving);
+  const receiving = side(other(state.serving));
   const { winner, attacks } = playRally(
     { rng, profile: state.profile, set: state.set, rally: state.rally, events: state.events },
-    side(state.serving),
-    side(other(state.serving)),
+    serving,
+    receiving,
   );
   state.rngState = rng.state();
+  for (const s of [serving, receiving])
+    tire(state, s.side, new Set(s.court.map((c) => c.player.id)), attacks);
 
   state.score[winner] += 1;
   state.events.push({
@@ -132,6 +136,35 @@ export function playPoint(state: MatchState): MatchEvent[] {
     endSet(state, winner);
   }
   return state.events.slice(start);
+}
+
+/** Fatigue gagnée par échange sur le terrain (un match en 4 sets : environ +25). */
+export const RALLY_FATIGUE = 0.12;
+/** Récupération par échange sur le banc. */
+export const BENCH_RECOVERY = 0.08;
+
+/**
+ * Fatigue pendant le match : chaque échange use les joueurs sur le terrain (plus quand il est
+ * long, moins avec de l'endurance), le banc récupère. Elle pèse sur tous les attributs.
+ */
+function tire(state: MatchState, team: TeamSide, onCourtIds: Set<string>, attacks: number): void {
+  const length = 1 + 0.25 * Math.max(0, attacks - 1);
+  state[team] = {
+    ...state[team],
+    players: state[team].players.map((p) => {
+      const c = p.condition ?? { form: 10, fatigue: 0, morale: 10 };
+      const playing = onCourtIds.has(p.id);
+      if (!playing && c.fatigue === 0) return p;
+      const stamina = Math.min(1.25, Math.max(0.75, 1.25 - p.attributes.stamina / 40));
+      const fatigue = playing
+        ? c.fatigue + RALLY_FATIGUE * length * stamina
+        : c.fatigue - BENCH_RECOVERY;
+      return {
+        ...p,
+        condition: { ...c, fatigue: Math.round(Math.min(100, Math.max(0, fatigue)) * 100) / 100 },
+      };
+    }),
+  };
 }
 
 function endSet(state: MatchState, winner: TeamSide): void {
