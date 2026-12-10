@@ -75,7 +75,7 @@ const round2 = (x: number) => Math.round(x * 100) / 100;
 /** Meilleurs joueurs d'un poste, par note globale à ce poste. */
 function best(players: readonly Player[], role: Role, taken: Set<string>, count: number): Player[] {
   return players
-    .filter((p) => !taken.has(p.id) && p.role === role)
+    .filter((p) => !taken.has(p.id) && p.role === role && !p.injury)
     .sort((a, b) => overallRating(b, role) - overallRating(a, role))
     .slice(0, count);
 }
@@ -97,22 +97,26 @@ export function autoLineup(team: Team, system: GameSystem): Tactic {
   const middles = pick('middle', 2);
   const outsides = pick('outside', 2);
   const opposite = system === '5-1' ? pick('opposite', 1) : [];
-  // Complète avec les meilleurs restants si un poste manque.
-  const fill = () => {
+  // Complète un poste manquant : un polyvalent du poste d'abord, puis le meilleur joueur valide
+  // à ce poste, et un blessé en dernier recours.
+  const fill = (role: Role) => {
+    const score = (p: Player) =>
+      (p.injury ? -100 : 0) + (p.secondaryRoles?.includes(role) ? 50 : 0) + overallRating(p, role);
     const rest = team.players
       .filter((p) => !taken.has(p.id) && p.role !== 'libero')
-      .sort((a, b) => overallRating(b) - overallRating(a));
+      .sort((a, b) => score(b) - score(a));
     const p = rest[0];
     if (!p) throw new Error(`${team.name} : pas assez de joueurs pour composer un six`);
     taken.add(p.id);
     return p;
   };
-  const s1 = setters[0] ?? fill();
-  const fourth = system === '5-1' ? (opposite[0] ?? fill()) : (setters[1] ?? fill());
-  const oh1 = outsides[0] ?? fill();
-  const oh2 = outsides[1] ?? fill();
-  const mb1 = middles[0] ?? fill();
-  const mb2 = middles[1] ?? fill();
+  const s1 = setters[0] ?? fill('setter');
+  const fourth =
+    system === '5-1' ? (opposite[0] ?? fill('opposite')) : (setters[1] ?? fill('setter'));
+  const oh1 = outsides[0] ?? fill('outside');
+  const oh2 = outsides[1] ?? fill('outside');
+  const mb1 = middles[0] ?? fill('middle');
+  const mb2 = middles[1] ?? fill('middle');
   const roles: Record<string, Role> = {
     [s1.id]: 'setter',
     [fourth.id]: system === '5-1' ? 'opposite' : 'setter',
@@ -121,8 +125,10 @@ export function autoLineup(team: Team, system: GameSystem): Tactic {
     [mb1.id]: 'middle',
     [mb2.id]: 'middle',
   };
+  const { libero: _previous, ...base } = team.tactic;
+  void _previous;
   return {
-    ...team.tactic,
+    ...base,
     system,
     startingSix: [s1.id, oh1.id, mb1.id, fourth.id, oh2.id, mb2.id],
     roles,
@@ -174,7 +180,9 @@ export function trainWeek(rng: Rng, team: Team, { plan, played, won }: WeekInput
     const c = player.condition ?? NEUTRAL_CONDITION;
     const attributes = { ...player.attributes };
     const growth = growthFactor(player);
-    for (const key of TRAINING_ATTRIBUTES[plan.focus]) {
+    // Un blessé ne s'entraîne pas : il récupère seulement.
+    const injured = player.injury !== undefined;
+    for (const key of injured ? [] : TRAINING_ATTRIBUTES[plan.focus]) {
       const value = attributes[key];
       const headroom = clamp((20 - value) / 10, 0.1, 1);
       const gain = WEEKLY_GAIN * intensity.gain * headroom * (1 - c.fatigue / 200) * growth;
@@ -182,9 +190,10 @@ export function trainWeek(rng: Rng, team: Team, { plan, played, won }: WeekInput
     }
     // L'endurance limite la fatigue de la semaine.
     const staminaFactor = clamp(1.25 - attributes.stamina / 40, 0.75, 1.25);
-    const load =
-      (resting ? 0 : intensity.load) + (played.has(player.id) ? MATCH_LOAD : 0) * staminaFactor;
-    const recovery = resting ? 0.2 : 0.45;
+    const load = injured
+      ? 0
+      : (resting ? 0 : intensity.load) + (played.has(player.id) ? MATCH_LOAD : 0) * staminaFactor;
+    const recovery = resting || injured ? 0.2 : 0.45;
     const fatigue = clamp(c.fatigue * recovery + load * staminaFactor, 0, 100);
     const form = clamp(
       c.form +

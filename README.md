@@ -162,6 +162,22 @@ clubs restent générés à la volée depuis la graine.
   aussi, et la condition pèse sur les matchs via le moteur. Les anciennes sauvegardes sont mises à
   niveau au chargement (`upgradeCareer`).
 
+### Effectifs réalistes et blessures
+
+- **Gabarits selon le niveau** (`heightOffset`, moteur) : environ 15 cm de moins qu'en Pro A en
+  Départementale (un réceptionneur-attaquant y mesure 1,80 m en moyenne), les grands gabarits en
+  national et en pro.
+- **Effectifs selon le niveau** (`squadRoles`) : 8 à 12 joueurs en Départementale, souvent un seul
+  passeur et pas toujours de libéro ; 13 à 15 en pro, deux joueurs par poste au moins. Les
+  amateurs sont plus souvent polyvalents (`secondaryRoles`, affichés « RA / PO »), et la compo par
+  défaut se débrouille sans pointu ni libéro.
+- **Blessures** (`packages/game/src/injuries.ts`) : à l'entraînement et en match, plus fréquentes
+  avec la fatigue, l'intensité, l'âge et une faible endurance (2 à 4 par saison environ), de la
+  contracture (1 semaine) à la rupture des croisés (20 à 30). Un blessé ne s'entraîne pas et ne
+  joue pas : la compo est réparée poste pour poste en gardant les autres choix, la tactique refuse
+  un blessé, et l'encart « Infirmerie » donne les nouvelles de la semaine. L'intersaison soigne
+  12 semaines.
+
 ### Évolution des joueurs
 
 Chaque joueur du club a un âge et un potentiel (note maximale à son poste), tirés de la graine

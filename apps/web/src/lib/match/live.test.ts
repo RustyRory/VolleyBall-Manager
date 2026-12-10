@@ -12,7 +12,8 @@ describe('createFriendly', () => {
   it('oppose deux clubs fictifs différents', () => {
     const { home, away } = setup();
     expect(home.name).not.toBe(away.name);
-    expect(home.players).toHaveLength(14);
+    expect(home.players.length).toBeGreaterThanOrEqual(8);
+    expect(home.players.length).toBeLessThanOrEqual(15);
   });
 });
 

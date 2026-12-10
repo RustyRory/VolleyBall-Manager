@@ -210,10 +210,15 @@ export function buildRallyTimeline({ court, events }: RallyInput): RallyTimeline
           move(id, { x: netSide, y }, startAt, segment.duration);
         });
         if (e.outcome === 'kill') {
-          const target = toSide(defending, {
+          const drawn = toSide(defending, {
             x: 1 + vary(rallyNo + t, 5) * 6.5,
             y: 0.5 + vary(rallyNo + t, 6) * 8,
           });
+          // Une attaque de loin (ligne arrière) retombe loin : la balle doit passer le filet.
+          const minDepth = Math.min(8, 1.5 * Math.abs(to.x - NET_X) + 0.5);
+          const side = Math.sign(drawn.x - NET_X);
+          const target =
+            Math.abs(drawn.x - NET_X) < minDepth ? { ...drawn, x: NET_X + side * minDepth } : drawn;
           land(target, CONTACT.attack, 150);
         } else if (e.outcome === 'error') {
           const target = toSide(defending, {
