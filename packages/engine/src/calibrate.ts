@@ -33,17 +33,19 @@ export function calibrate(options: CalibrationOptions): CalibrationReport {
   const events: MatchEvent[] = [];
   let homeWins = 0;
   const setScores = { '3-0': 0, '3-1': 0, '3-2': 0 };
+  const gender = () =>
+    profile.gender === 'mixed' ? rng.pick(['male', 'female'] as const) : profile.gender;
   for (let i = 0; i < matches; i++) {
     const home = generateTeam(rng, {
       id: 'home',
       name: 'Domicile',
-      gender: profile.gender,
+      gender: gender(),
       level: options.homeLevel ?? 12,
     });
     const away = generateTeam(rng, {
       id: 'away',
       name: 'Extérieur',
-      gender: profile.gender,
+      gender: gender(),
       level: options.awayLevel ?? 12,
     });
     options.adjust?.(home, away);

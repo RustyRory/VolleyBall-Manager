@@ -7,7 +7,7 @@ export const ENGINE_VERSION = '0.1.0';
 export { createRng } from './rng';
 export type { Rng } from './rng';
 export * from './types';
-export { FEMALE_PROFILE, FIVB_RULES, MALE_PROFILE } from './profiles';
+export { FEMALE_PROFILE, FIVB_RULES, MALE_PROFILE, MIXED_PROFILE } from './profiles';
 export { isMatchOver, isSetOver, isTieBreak, setTarget, standingPoints } from './rules';
 export {
   MatchRuleError,

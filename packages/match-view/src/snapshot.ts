@@ -13,18 +13,15 @@ export function courtSnapshot(state: MatchState): CourtSnapshot {
   return { serving: state.serving, home: side('home'), away: side('away') };
 }
 
-/** Points qui font changer de côté au tie-break (8 points en salle). */
-export const TIE_BREAK_SWITCH = 8;
-
 /**
- * Les équipes changent de côté après chaque set, et au tie-break quand une équipe atteint 8
- * points. Renvoie vrai si l'équipe à domicile joue à droite.
+ * Les équipes changent de côté après chaque set, et au tie-break quand une équipe atteint la
+ * moitié des points (8 sur 15 en salle, 5 sur 10 entre decks). Renvoie vrai si l'équipe à domicile joue à droite.
  */
 export function endsSwitched(state: MatchState): boolean {
   let switches = state.set - 1;
   if (
     isTieBreak(state.set, state.rules) &&
-    Math.max(state.score.home, state.score.away) >= TIE_BREAK_SWITCH
+    Math.max(state.score.home, state.score.away) >= Math.ceil(state.rules.tieBreakPoints / 2)
   ) {
     switches += 1;
   }

@@ -140,9 +140,15 @@ export interface MatchRules {
  */
 export interface PlayProfile {
   id: string;
-  gender: Gender;
+  /** « mixed » : hommes et femmes dans la même équipe (jeu de cartes). */
+  gender: Gender | 'mixed';
   /** Hauteur du filet en centimètres. */
   netHeight: number;
+  /**
+   * En mixte, chacun est jugé par rapport au repère de son genre : à notes égales, une joueuse
+   * vaut un joueur malgré l'écart de gabarit.
+   */
+  netHeightByGender?: Readonly<Record<Gender, number>>;
   /** Part du hasard : plus k est grand, plus l'écart d'attributs décide. */
   k: number;
   /** Répartition des types de service quand la consigne est « auto ». */

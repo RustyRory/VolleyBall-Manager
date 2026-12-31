@@ -8,6 +8,11 @@ Le projet en est au début de la **phase 2 (prototype web)** : la page `/match` 
 entre deux clubs fictifs, point par point, sur un terrain 2D animé (PixiJS), avec commentaire texte,
 temps morts et remplacements.
 
+> **Nouvelle direction (31 décembre 2026)** : le projet devient un jeu de cartes. Chacun compose des
+> decks de joueurs, d'entraîneurs et de terrains, et la simulation joue les matchs. La première étape
+> est en place (`/collection`, `/decks`). La carrière décrite plus bas reste accessible en attendant
+> le nouveau mode solo.
+
 ## Prérequis
 
 - Node.js 22 ou plus (voir `.nvmrc`)
@@ -49,6 +54,7 @@ pull request.
 apps/
   web/            Application Next.js (App Router, TypeScript strict, Tailwind CSS)
 packages/
+  cards/          Jeu de cartes : catalogue, niveaux, decks, passage au moteur
   engine/         Moteur de simulation : TypeScript pur, déterministe, sans interface
   game/           Monde de jeu : pyramide française fictive, saisons, montées et relégations
   match-view/     Vue 2D du match : rejoue le journal d'événements du moteur avec PixiJS
@@ -100,6 +106,21 @@ et la simulation reprend à l'identique.
 
 Le moteur est consommé en sources TypeScript par l'application (`transpilePackages` dans
 `apps/web/next.config.ts`), sans étape de build séparée.
+
+## Jeu de cartes (`@vbm/cards`)
+
+- **Cartes** (`catalog.ts`) : 185 cartes fictives à graine fixe, soit 30 joueurs, 4 entraîneurs et
+  3 terrains par niveau (bronze, argent, or, platine, diamant). Un entraîneur renforce un domaine de
+  jeu ; un terrain fait de même, à domicile seulement.
+- **Deck** (`deck.ts`) : 6 titulaires, 1 libéro, 5 remplaçants, 1 entraîneur et 1 terrain. Chaque
+  carte n'y figure qu'une fois et un titulaire doit savoir tenir son poste. Les decks sont mixtes.
+- **Match** (`match.ts`) : 3 sets gagnants de 10 points, avec `MIXED_PROFILE`, réglé pour qu'à niveau
+  égal une équipe féminine et une équipe masculine se valent.
+- **Équilibre** (`tiers.ts`) : en solo, les écarts entre niveaux sont ceux des divisions. En multi, ils
+  sont resserrés : le diamant bat le bronze environ 97 fois sur 100, et un niveau d'écart donne de 62 à
+  73 % de victoires.
+- **Écrans** : `/collection` montre toutes les cartes, `/decks` compose les équipes et lance un match
+  d'essai. Les decks restent dans le navigateur en attendant les comptes.
 
 ## Prototype de match (`apps/web`)
 

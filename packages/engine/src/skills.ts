@@ -44,7 +44,8 @@ export function eff(c: OnCourt, key: keyof Attributes): number {
 export function reachIndex(c: OnCourt, profile: PlayProfile): number {
   const { height, jump } = c.player.attributes;
   const reach = height * 1.33 + jump * 4;
-  return 10 + (reach - profile.netHeight - 65) / 4;
+  const net = profile.netHeightByGender?.[c.player.gender] ?? profile.netHeight;
+  return 10 + (reach - net - 65) / 4;
 }
 
 /** Note de service selon le type : puissance pour le smashé, précision pour le flottant. */
