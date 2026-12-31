@@ -38,6 +38,27 @@ export const FEMALE_PROFILE: PlayProfile = {
   tacticWeight: 1.5,
 };
 
+/** Profil mixte du jeu de cartes : à mi-chemin des deux profils, filet propre à chaque genre. */
+export const MIXED_PROFILE: PlayProfile = {
+  id: 'mixed',
+  gender: 'mixed',
+  netHeight: 235,
+  // Le repère féminin n'est pas le filet réel (224) : il compense l'avantage technique des
+  // joueuses générées, pour qu'à niveau égal une équipe féminine batte une équipe masculine
+  // une fois sur deux.
+  netHeightByGender: { male: 243, female: 240 },
+  k: 0.22,
+  serveMix: { jump: 0.45, float: 0.5, safe: 0.05 },
+  serveErrorBase: { jump: 0.2, float: 0.09, safe: 0.03 },
+  aceBase: { jump: 0.095, float: 0.055, safe: 0.01 },
+  servePressure: { jump: 2.75, float: 1.75, safe: -2 },
+  attackPowerWeight: 0.55,
+  attackErrorBase: 0.095,
+  blockFactor: 0.9,
+  digBase: 0.47,
+  tacticWeight: 1.25,
+};
+
 /** Règles FIVB, reprises par le championnat de France (LNV). */
 export const FIVB_RULES: MatchRules = {
   setsToWin: 3,

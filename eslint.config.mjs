@@ -26,7 +26,7 @@ export default tseslint.config(
 
   // Le moteur et le monde de jeu restent purs : aucune dépendance à l'interface ni au navigateur.
   {
-    files: ['packages/engine/**/*.ts', 'packages/game/**/*.ts'],
+    files: ['packages/engine/**/*.ts', 'packages/game/**/*.ts', 'packages/cards/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

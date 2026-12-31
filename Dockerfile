@@ -9,6 +9,7 @@ RUN corepack enable
 # Manifestes d'abord pour profiter du cache Docker sur l'installation.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
+COPY packages/cards/package.json packages/cards/
 COPY packages/engine/package.json packages/engine/
 COPY packages/game/package.json packages/game/
 COPY packages/match-view/package.json packages/match-view/

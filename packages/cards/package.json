@@ -1,0 +1,23 @@
+{
+  "name": "@vbm/cards",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Jeu de cartes : catalogue, niveaux, decks et passage au moteur de match.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@vbm/engine": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
