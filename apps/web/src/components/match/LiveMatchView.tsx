@@ -414,7 +414,7 @@ function CoachPanel({
               const p = byId(id);
               const canGo = eligible(id).length > 0;
               return (
-                <li key={id}>
+                <li key={id} className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={!canGo}
@@ -426,6 +426,11 @@ function CoachPanel({
                     <span className="flex-1">{p?.name ?? id}</span>
                     <Fatigue player={p} />
                   </button>
+                  {p && (
+                    <span className="shrink-0 text-xs">
+                      <PlayerName match={match} player={p} side={playerSide} label="Fiche" />
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -434,7 +439,7 @@ function CoachPanel({
           <>
             <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto text-sm">
               {bench.map((p) => (
-                <li key={p.id}>
+                <li key={p.id} className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -452,6 +457,9 @@ function CoachPanel({
                     </span>
                     <Fatigue player={p} />
                   </button>
+                  <span className="shrink-0 text-xs">
+                    <PlayerName match={match} player={p} side={playerSide} label="Fiche" />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -668,10 +676,13 @@ function PlayerName({
   match,
   player,
   side,
+  label,
 }: {
   match: MatchState;
   player: Player;
   side: TeamSide;
+  /** Texte du lien, le nom du joueur par défaut. */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const stats = useMemo(
@@ -685,9 +696,9 @@ function PlayerName({
         type="button"
         onClick={() => setOpen(true)}
         className="text-left underline decoration-zinc-300 underline-offset-2 hover:decoration-current dark:decoration-zinc-700"
-        title="Voir la fiche du joueur"
+        title={`Voir la fiche de ${player.name}`}
       >
-        {player.name}
+        {label ?? player.name}
       </button>
       {open && (
         <PlayerCard
